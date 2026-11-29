@@ -100,6 +100,10 @@ void ConfigObject::reload_config_from_file() {
     auto fmt = ConfigFileFormat();
     ConfigObject *n = fmt.load_config(directory / FNAME);
 
+    if (stamp >= n->stamp) {
+        delete n;
+        return;
+    }
     hotswap(*n);
     update_config(this);
 

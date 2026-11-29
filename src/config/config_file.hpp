@@ -127,6 +127,7 @@ namespace mcc::config {
     };
 
     struct ConfigObject { // a template object that can be used to generate compile targets, should not have any functionality, only an object describing the project
+        ~ConfigObject() { remove_name(); }
         bool is_temp = false;
 
         ConfigObject &operator=(const ConfigObject &other) = delete;

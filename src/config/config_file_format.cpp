@@ -1,6 +1,7 @@
 #include "binary.hpp"
 #include "config_file.hpp"
 #include "base_string.hpp"
+#include "logger.hpp"
 #include <format>
 #include "config_file_format.hpp"
 
@@ -272,21 +273,13 @@ cf *ConfigFileFormat::load_config(fpath path) {
 }
 void ConfigFileFormat::save_config(cf *obj) {
     if (obj->is_temp) return;
-    if (!obj->modified) return;
-    obj->modified = false;
-
-    fpath p = obj->directory / FNAME;
-    if (std::filesystem::exists(p)) {
-        cf *read = load_config(p);
-
-        if (read->stamp > obj->stamp) {
-            obj->hotswap(*read);
-            return;
-        }
+    if (!obj->modified) {
+        cbu::log_verbose("Did not save config, no modifications detected");
+        return;
     }
-
-    if (!obj->modified) return;
     obj->modified = false;
+    fpath p = obj->directory / FNAME;
+
     load_object_to_buffer(obj);
     save_buffer_to_file(p);
 }
