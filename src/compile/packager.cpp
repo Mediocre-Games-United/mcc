@@ -1,7 +1,10 @@
 #include "packager.hpp"
+#include "archive.hpp"
+#include "cli.hpp"
 #include "compile/compiler.hpp"
 #include "config_file.hpp"
 #include "export_texts.hpp"
+#include "install_obj.hpp"
 #include "logger.hpp"
 #include <filesystem>
 #include <format>
@@ -9,6 +12,8 @@
 #include "shell.hpp"
 #include "vectormath.hpp"
 #include "version.hpp"
+#include "time.hpp"
+#include "os.hpp"
 
 static vector<string> banned_extensions = {".flp"};
 
@@ -148,6 +153,147 @@ static U8 export_headers(mcc::config::ConfigObject *cfg,mcc::compiler::Platform 
     return 0;
 }
 
+static U8 bundle_folder(fpath tpath,fpath bpath,string exe_name,mcc::config::ConfigObject *cfg,mcc::compiler::Platform pt) {
+    std::filesystem::create_directories(bpath);
+    std::error_code ec;
+
+    cbu::log_info("Compressing package with xz...");
+    Timer xz_time{main_clock};
+    xz_time.set_baseline();
+    auto archive = ArchiveTarXZ{9};
+    if (!archive.compress_folder_single(tpath,bpath / "package.tar.xz")) {
+        cbu::log_error(false,"Failed to compress package");
+
+        return -1;
+    }
+    cbu::log_info(std::format("Compression done in {}",os_format_time(xz_time.previous_delta())));
+
+    string ext = "";
+    string output;
+    U8 code;
+    if (pt == &mcc::compiler::platform_windows) {
+        code = cbu::run_shell_command(bpath,std::format("x86_64-w64-mingw32-objcopy -I binary -O pe-x86-64 -B i386:x86-64 package.tar.xz package.o"),&output);
+
+        ext = std::format("-Iwin");
+    } else {
+        code = cbu::run_shell_command(bpath,std::format("objcopy -I binary -O elf64-x86-64 --rename-section .data=.rodata,alloc,load,readonly,data,contents package.tar.xz package.o"),&output);
+    }
+    if (code) {
+        cbu::log_error(false,"Failed to embed package.tar.xz");
+
+        return 1;
+    }
+    fpath bres = cbu::resolve_path("res://bundler");
+    code = cbu::run_shell_command(bres,std::format("{} -g -O0 {} -DRUN_APP_NAME=\\\"{}\\\" -c bundler.cpp -o {}",pt->toolchain,ext,pt->get_exe_name(exe_name),bpath / "bundler.o"),&output);
+    if (code) {
+        cbu::log_error(false,std::format("Failed to build bundler.o with output {}",output));
+
+        return 1;
+    }
+
+    string out = pt->get_exe_name("out");
+    string cmd;
+    if (pt == &mcc::compiler::platform_windows) {
+        cmd = std::format("{} bundler.o package.o {} {} {} -static-libgcc -static-libstdc++ -static -lbcrypt -o {}",pt->toolchain,cbu::resolve_path("res://bundler/win/libarchive.a"),cbu::resolve_path("res://bundler/win/libz.a"),cbu::resolve_path("res://bundler/win/liblzma.a"),out);
+    } else {
+        cmd = std::format("{} bundler.o package.o -larchive -o {}",pt->toolchain,out);
+    }
+    code = cbu::run_shell_command(bpath,cmd,&output);
+    if (code) {
+        cbu::log_error(false,std::format("Failed to link bundler with output {}",output));
+
+        return 1;
+    }
+
+    return 0;
+}
+static U8 export_bundle(mcc::config::ConfigObject *cfg,mcc::compiler::Platform pt,mcc::compiler::BuildType tp,mcc::version::Version ver) {
+    fpath export_path = mcc::compiler::get_export_path(cfg,&mcc::config::export_type_bundle,tp,pt,ver);
+
+    return bundle_folder(export_path / "export",export_path / "bundle",cfg->get_raw_name(),cfg,pt);
+}
+static U8 export_installer(mcc::config::ConfigObject *cfg,mcc::compiler::Platform pt,mcc::compiler::BuildType tp,mcc::version::Version ver) {
+    si::InstallPackage pkg = si::InstallPackage::blank();
+
+    if (!pkg.set_flag(pkg.flag_beta,tp != &mcc::compiler::build_type_release)) {
+        cbu::log_error(false,"Failed to set beta flag to install pkg");
+        return 1;
+    }
+    if (!pkg.set_version({ver.major,ver.minor,ver.patch})) {
+        cbu::log_error(false,"Failed to set version to install pkg");
+        return 1;
+    }
+    if (!pkg.set_name(cfg->install_pkg_name,cfg->install_pkg_readable)) {
+        cbu::log_error(false,"Failed to set name to install pkg");
+        return 1;
+    }
+
+    fpath tmp = mcc::compiler::get_temp_path(cfg);
+    fpath export_path = mcc::compiler::get_export_path(cfg,&mcc::config::export_type_installer,tp,pt,ver);
+    fpath tpkg = tmp / "pkg.tar.xz";
+
+    ArchiveTarXZ archive{9};
+
+    cbu::log_info("Compressing app with xz, might take a while...");
+
+    Timer xz_timer{main_clock};
+    xz_timer.set_baseline();
+    if (!archive.compress_folder_single(export_path / "export",tpkg)) {
+        cbu::log_error(false,"Failed to package app with xz");
+        return 1;
+    }
+    cbu::log_success(std::format("Package created succesfully in {}",os_format_time(xz_timer.previous_delta())));
+
+    if (!pkg.set_pkg(tpkg)) {
+        cbu::log_error(false,"Failed to upload app to install pkg");
+        return 1;
+    }
+
+    if (!pkg.save_to_file(export_path / "package.si")) {
+        cbu::log_error(false,"Failed to set beta flag to install pkg");
+        return 1;
+    }
+
+    cbu::log_success("Install package created succesfully");
+
+    if (!std::filesystem::exists(export_path / "gpkg.tar.gz")) {
+        fpath dpath = tmp / ".mccd";
+        if (cbu::run_shell_command(tmp,"curl --location --fail -OJ https://raw.githubusercontent.com/Mediocre-Games-United/si-gui/refs/heads/main/.mccd",NULL)) {
+            cbu::log_error(false,"Failed to download installer dfile");
+            return 1;
+        }
+        string fmtstr = string(cbu::require_file(dpath)).split("\n")[0];
+        string pkgdownload = std::vformat(std::string(fmtstr),std::make_format_args(pt->name));
+
+        cbu::log_info(std::format("Installer download link: {}",pkgdownload));
+        bool res;
+        cbu::cli_input("Trust installer gui download link? (default false)");
+        cbu::cli_get_valid_bool(&res,true);
+        if (!res) return 1;
+
+        if (cbu::run_shell_command(export_path,std::format("curl --location --fail -Jo gpkg.tar.gz {}",pkgdownload),NULL)) {
+            cbu::log_error(false,"Failed to download installer gui package");
+            return 1;
+        }
+
+        std::error_code ec;
+        if (std::filesystem::exists(export_path / "gpkg")) std::filesystem::remove_all(export_path / "gpkg",ec);
+
+        ArchiveTarGZ archive;
+        archive.extract_archive_single(export_path / "gpkg.tar.gz",export_path / "gpkg");
+    } else cbu::log_info("Install package is already downloaded");
+
+    std::error_code ec;
+    std::filesystem::copy_file(export_path / "package.si",export_path / "gpkg/export/resources/package.si",std::filesystem::copy_options::overwrite_existing,ec);
+
+    if (bundle_folder(export_path / "gpkg/export",export_path / "bundle","si-gui",cfg,pt)) {
+        cbu::log_error(false,"Failed to bundle installer");
+        return 1;
+    }
+
+    return 0;
+}
+
 U8 mcc::packager::export_all(mcc::config::ConfigObject *cfg) {
     if (cfg->export_types.empty()) {
         cbu::log_error(false,"Config has no export types!");
@@ -190,15 +336,16 @@ U8 mcc::packager::export_all(mcc::config::ConfigObject *cfg) {
             string d = std::format(itch_toml_file_template);
             cbu::write_to_file_safe(export_path / "export/.itch.toml",d);
         } else if (exp.type == &mcc::config::export_type_github) {
-            U8 code = cbu::run_shell_command(export_path,"tar -czf github_archive.tar.gz export/",NULL);
-            if (code) {
+            auto archive = ArchiveTarGZ();
+            if (!archive.compress_folder_single(export_path / "export",export_path / "github_archive.tar.gz","export")) {
                 cbu::log_error(false,"Failed to compress package");
 
                 return -1;
             }
         } else if (exp.type == &mcc::config::export_type_portable) {
-            U8 code = cbu::run_shell_command(export_path,"tar -czf portable.tar.gz export/ && zip -r portable.zip export/",NULL);
-            if (code) {
+            auto tarchive = ArchiveTarGZ();
+            auto zarchive = ArchiveZIP();
+            if (!tarchive.compress_folder_single(export_path / "export",export_path / "portable.tar.gz","export") or !zarchive.compress_folder_single(export_path / "export",export_path / "portable.zip","export")) {
                 cbu::log_error(false,"Failed to compress packages");
 
                 return -1;
@@ -228,6 +375,12 @@ U8 mcc::packager::export_all(mcc::config::ConfigObject *cfg) {
             #endif
         } else if (exp.type == &mcc::config::export_type_shared_headers) {
             U8 code = export_headers(cfg,pt,tp,version);
+            if (code) return -1;
+        } else if (exp.type == &mcc::config::export_type_bundle) {
+            U8 code = export_bundle(cfg,pt,tp,version);
+            if (code) return -1;
+        } else if (exp.type == &mcc::config::export_type_installer) {
+            U8 code = export_installer(cfg,pt,tp,version);
             if (code) return -1;
         }
     }

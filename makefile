@@ -121,7 +121,7 @@ PKGS := sdl3 sdl3_image sdl3_mixer stb glew mesa mingw-w64-gcc cmake clang boost
 
 CXXFLAGS += $(INCLUDES)
 STATICINC := -I/usr/include/SDL3 -I/usr/include/SDL3_image -I/usr/include/SDL3_mixer -I/usr/include/GL
-LDFLAGS := -lGL -lGLEW -larchive
+LDFLAGS := -lGL -lGLEW -larchive -lz -llzma
 CHANNEL_NAME := linux
 CHANNEL_SUB :=
 ifeq ($(WIN),1)
@@ -143,6 +143,7 @@ all: package
 package_base:
 	@rm -rf $(EXPORT_DIR)
 	@mkdir -p $(EXPORT_DIR)
+	@cp -r resources $(EXPORT_DIR)/resources
 
 can_push:
 	@if [ "$(EDITOR)" != "0" ]; then \
@@ -213,9 +214,10 @@ install:
 	done
 
 
-SRCS := $(shell find $(SRC_DIR) -name '.mcc' -prune -o -name '*.cpp' -not -name '*.test.cpp' -print)
+SRCS := $(shell find $(SRC_DIR) -name '.mcc' -prune -o -name '*.cpp' -not -name '*.test.cpp' -print | sort | awk -F/ '!seen[$$NF]++')
 OBJS := $(patsubst $(SRC_DIR)/%.cpp,$(BUILD_DIR)/%.o,$(SRCS))
 DEPS := $(OBJS:.o=.d)
+
 
 $(BUILD_DIR)/%.o: $(SRC_DIR)/%.cpp
 	@mkdir -p $(dir $@)

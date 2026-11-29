@@ -6,6 +6,7 @@
 #include "commands.hpp"
 #include "config_commands_generic.hpp"
 #include "config_commands_special.hpp"
+#include "config_external_objects.hpp"
 #include "config_file_format.hpp"
 #include "file.hpp"
 #include "logger.hpp"
@@ -27,6 +28,8 @@ const ExportTypeStruct mcc::config::export_type_itchio = {1,"itchio"};
 const ExportTypeStruct mcc::config::export_type_github = {2,"github"};
 const ExportTypeStruct mcc::config::export_type_portable = {3,"portable"};
 const ExportTypeStruct mcc::config::export_type_shared_headers = {4,"shared"};
+const ExportTypeStruct mcc::config::export_type_bundle = {5,"bundle"};
+const ExportTypeStruct mcc::config::export_type_installer = {6,"installer"};
 
 static umap<U8,ExportType> *get_export_types_map() {
     static umap<U8,ExportType> map;
@@ -97,6 +100,10 @@ void ConfigObject::reload_config_from_file() {
     auto fmt = ConfigFileFormat();
     ConfigObject *n = fmt.load_config(directory / FNAME);
 
+    if (stamp >= n->stamp) {
+        delete n;
+        return;
+    }
     hotswap(*n);
     update_config(this);
 
@@ -451,7 +458,7 @@ void mcc::config::update_config(cf *obj) {
     SourceFileObject main{};
     SourceFileObject test_main{};
     auto lpath = obj->directory / obj->src_directory;
-    config_recurse_sub_projects(subconfigs,lpath,obj->directory / FNAME);
+    config_recurse_sub_projects(subconfigs,obj->directory,obj->directory / FNAME);
 
     fpath hpath = obj->directory / obj->src_directory;
     if (obj->has_parent_directory) hpath = obj->directory / obj->parent_directory;
@@ -575,7 +582,7 @@ U8 mcc::config::cmd() {
 
             continue;
         } if (cmd == "x") {
-            mcc::config_commands::config_add_external_cmd();
+            mcc::config_commands::config_external_cmd();
 
             continue;
         } if (cmd == "n") {

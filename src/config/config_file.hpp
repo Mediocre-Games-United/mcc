@@ -73,13 +73,13 @@ namespace mcc::config {
     struct ExternalBinary { // package to be downloaded with curl
         string download_url; // url to download from, if empty is blank
 
-        string tld = "./"; // when extracting the package, skip through possible padding, [tld]/include will be included with -I
-        string install_cmd = ""; // if non empty, is executed in the tld
-        string bin_name; // name for the .dll / .so file so [name].dll/[name].so, will be linked from either [tld]/lib or [tld]/bin as well as lib[name].dll.a for windows
+        string tld = "./"; // when extracting the package, skip through possible padding
+        string include_path = "";
 
-        inline fpath include_path(fpath apath) {
-            return apath / tld / "include";
-        }
+        string install_cmd = ""; // if non empty, is executed in the tld
+        string bin_name; // name for the .dll.a / .so file so lib[name].dll.a/lib[name].so and added with -l[name] in linking
+        string dll_name; // name for the .dll runtime file
+
         inline operator bool() const {
             return !download_url.empty();
         }
@@ -112,6 +112,8 @@ namespace mcc::config {
     extern const ExportTypeStruct export_type_github;
     extern const ExportTypeStruct export_type_portable;
     extern const ExportTypeStruct export_type_shared_headers;
+    extern const ExportTypeStruct export_type_bundle;
+    extern const ExportTypeStruct export_type_installer;
     ExportType get_export_type_index(U8 index);
 
     struct ExportClass {
@@ -125,6 +127,7 @@ namespace mcc::config {
     };
 
     struct ConfigObject { // a template object that can be used to generate compile targets, should not have any functionality, only an object describing the project
+        ~ConfigObject() { remove_name(); }
         bool is_temp = false;
 
         ConfigObject &operator=(const ConfigObject &other) = delete;
@@ -155,6 +158,9 @@ namespace mcc::config {
             version = other.version;
             itchio_username = other.itchio_username;
             itchio_project = other.itchio_project;
+
+            stamp = other.stamp;
+            modified = true;
         }
 
         string get_name();
@@ -179,11 +185,20 @@ namespace mcc::config {
         string itchio_username;
         string itchio_project;
 
+        string install_pkg_name;
+        string install_pkg_readable;
+
         bool is_registered = false;
         inline void set_name(string n) { name = n; }
         inline string get_raw_name() const { return name; }
         void register_name();
         void remove_name();
+        inline void set_modified() {
+            modified = true;
+            stamp += 1;
+        }
+        bool modified = false;
+        U32 stamp = 0;
     private:
         string name;
         size_t id = 0;

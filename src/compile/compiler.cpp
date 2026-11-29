@@ -1,6 +1,5 @@
 #include "compiler.hpp"
 #include "base_types.hpp"
-#include "cli.hpp"
 #include "commands.hpp"
 #include "config/config_file.hpp"
 #include "file.hpp"
@@ -191,7 +190,7 @@ U8 mcc::compiler::build_object(fpath src_path,fpath build_path,mcc::config::Sour
                 }
 
                 if (std::filesystem::last_write_time(abs_dep) >= obj_stamp) {
-                    cbu::log_verbose("Dependency is newer than object!");
+                    cbu::log_verbose(std::format("Dependency {} is newer than object {}!",abs_dep,abs_obj_path));
                     should_compile = true;
                     break;
                 }
@@ -261,24 +260,24 @@ static string get_LINKER_INCLUDES(mcc::config::ConfigObject *cfg,mcc::compiler::
                 if (!s.linux_ext_binary) continue;
                 if (s.linux_ext_binary.bin_name.empty()) continue;
 
-                cbu::log_debug(std::format("Adding {} to flags",s.linux_ext_binary.download_url));
-                fpath tld = get_external_binary_path(cfg,s.name,&platform_linux) / "extracted" / s.linux_ext_binary.tld;
-                LINKER_INCLUDES += std::format(" -L{} -L{} -L{} -l{} ",tld / "build",tld / "bin",tld / "lib",s.linux_ext_binary.bin_name);
+                cbu::log_debug(std::format("Adding {} to flags",s.name));
+                fpath b = get_external_binary_path(cfg,s.name,&platform_linux) / "bin";
+                LINKER_INCLUDES += std::format(" -L{} -l{} ",b,s.linux_ext_binary.bin_name);
                 continue;
             }
             if (s.linux_package.link_name.empty()) continue;
             LINKER_INCLUDES += std::format(" -l{} ",s.linux_package.link_name);
         }
     } else {
-        LINKER_FLAGS = " -lopengl32 ";
+        LINKER_FLAGS = " -lopengl32 -lole32 -lshell32 -lkernel32 -luuid ";
         for (auto &e : external) {
             auto &s = e.obj;
             auto &cfg = e.cfg;
             if (!s.win_ext_binary) continue;
 
             cbu::log_debug(std::format("Adding {} to flags",s.win_ext_binary.download_url));
-            fpath tld = get_external_binary_path(cfg,s.name,&platform_windows) / "extracted" / s.win_ext_binary.tld;
-            LINKER_INCLUDES += std::format(" -L{} -L{} -L{} -l{} ",tld / "build",tld / "bin",tld / "lib",s.win_ext_binary.bin_name);
+            fpath b = get_external_binary_path(cfg,s.name,&platform_windows) / "bin";
+            LINKER_INCLUDES += std::format(" -L{} -l{} ",b,s.win_ext_binary.bin_name);
         }
     }
 
@@ -314,45 +313,55 @@ static void get_includes_recurse(string &output,fpath dir) {
 
 using namespace mcc::config;
 
-U8 mcc::compiler::build_all(mcc::config::ConfigObject *cfg,BuildType type,Platform pt,mcc::version::Version &version,mcc::config::ExportType exp,bool overwrite_version) {
+U8 mcc::compiler::build_all(mcc::config::ConfigObject *cfg,BuildType type,Platform pt,mcc::version::Version &version,mcc::config::ExportType exp,bool overwrite_version,vector<mcc::config::ConfigObject*> parents) {
     if (overwrite_version) {
-        string commit_id;
-        if (cbu::run_shell_command(cfg->directory,"git rev-parse --short=12 HEAD 2>/dev/null",&commit_id)) {
-            commit_id = "unknown";
+        if (exp) {
+            string commit_id;
+            if (cbu::run_shell_command(cfg->directory,"git rev-parse --short=12 HEAD 2>/dev/null",&commit_id)) {
+                commit_id = "unknown";
+            }
+            string date;
+
+            cbu::run_shell_command("/","date -u +\"%d-%m-%Y\"",&date);
+
+            commit_id.trim();
+            date.trim();
+            version.build_date = date;
+            version.git_commit = commit_id;
+        } else {
+            version.build_date = "continuous";
+            version.git_commit = "temp";
         }
-        string date;
-
-        cbu::run_shell_command("/","date -u +\"%d-%m-%Y\"",&date);
-
-        commit_id.trim();
-        date.trim();
-        version.build_date = date;
-        version.git_commit = commit_id;
     }
 
     fpath build_path = get_build_path(cfg,type,pt,exp,version);
     std::filesystem::create_directories(build_path / "out");
-    mcc::installer::install_all(cfg);
+    mcc::installer::install_all(cfg,pt);
 
 
-    cbu::log_verbose(std::format("Building project {}",cfg->get_name()));
+    cbu::log_info(std::format("Building project {}",cfg->get_name()));
     vector<ExternalWrapper> external = get_external(cfg);
 
     // if (cfg->model == mcc::config::ConfigModel::EXECUTABLES_WITH_SHARED) {
-        cbu::log_verbose("Build: building subprojects first!");
 
-        for (auto &s : cfg->sub_projects) {
-            cbu::log_verbose(std::format("Found subproject '{}'",s->get_name()));
+    vector<mcc::config::ConfigObject*> subparents = parents;
+    subparents.push_back(cfg);
+
+    cbu::log_info("Build: building subprojects first!");
+
+    for (auto &s : cfg->sub_projects) {
+        subparents.push_back(s);
+        cbu::log_info(std::format("Found subproject '{}'",s->get_name()));
+    }
+    U8 code;
+    for (auto &s : cfg->sub_projects) {
+        auto code = build_all(s,type,pt,version,exp,false,subparents);
+        if (code) {
+            cbu::log_error(false,"Building subproject failed");
+            return -1;
         }
-        U8 code;
-        for (auto &s : cfg->sub_projects) {
-            auto code = build_all(s,type,pt,version,exp,false);
-            if (code) {
-                cbu::log_error(false,"Building subproject failed");
-                return -1;
-            }
-            cbu::log_success("Subproject built succesfully");
-        }
+        cbu::log_success("Subproject built succesfully");
+    }
     // }
 
     string inc = "";
@@ -360,8 +369,9 @@ U8 mcc::compiler::build_all(mcc::config::ConfigObject *cfg,BuildType type,Platfo
     cbu::log_verbose(std::format("inc: {}",inc));
 
     INCLUDES = std::format("-I{} {} ",(cfg->directory / "include"),inc);
-    if (cfg->has_parent_directory) {
-        fpath pdir = cfg->directory / cfg->parent_directory;
+    for (auto p : parents) {
+        cbu::log_debug(std::format("{} has parent {}",cfg->get_name(),p->get_name()));
+        fpath pdir = p->directory;
 
         INCLUDES = std::format("{} -I{} -I{}",INCLUDES,
                                (pdir / "src"),
@@ -395,8 +405,8 @@ U8 mcc::compiler::build_all(mcc::config::ConfigObject *cfg,BuildType type,Platfo
             if (!s.win_ext_binary) continue;
 
             cbu::log_info(std::format("Adding {} to flags",s.win_ext_binary.download_url));
-            fpath tld = get_external_binary_path(cfg,s.name,pt) / "extracted" / s.win_ext_binary.tld;
-            INCLUDES += std::format(" -I{} ",(tld / "include"));
+            fpath inc = get_external_binary_path(cfg,s.name,pt) / "include";
+            INCLUDES += std::format(" -I{} ",inc);
         }
     } else if (pt == &platform_linux) {
         for (auto &e : external) {
@@ -405,8 +415,8 @@ U8 mcc::compiler::build_all(mcc::config::ConfigObject *cfg,BuildType type,Platfo
             if (!s.linux_ext_binary) continue;
 
             cbu::log_info(std::format("Adding {} to flags",s.linux_ext_binary.download_url));
-            fpath tld = get_external_binary_path(cfg,s.name,pt) / "extracted" / s.linux_ext_binary.tld;
-            INCLUDES += std::format(" -I{} ",(tld / "include"));
+            fpath inc = get_external_binary_path(cfg,s.name,pt) / "include";
+            INCLUDES += std::format(" -I{} ",inc);
         }
     }
 
