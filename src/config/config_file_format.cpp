@@ -4,6 +4,8 @@
 #include "logger.hpp"
 #include <format>
 #include "config_file_format.hpp"
+#include "time.hpp"
+#include "os.hpp"
 
 
 cbu::BinaryFileSection *ConfigFileFormatV1::get_sections() {
@@ -264,10 +266,14 @@ cbu::BinaryFileSection *ConfigFileFormatV1::get_sections() {
 }
 
 cf *ConfigFileFormat::load_config(fpath path) {
+    Timer timer{main_clock};
+
+    timer.set_baseline();
     cf *obj = new cf();
     obj->directory = path.parent_path();
     load_file_to_buffer(path);
     load_buffer_to_object(obj);
+    cbu::log_debug(std::format("Reading config took {}",os_format_time(timer.previous_delta())));
 
     return obj;
 }
