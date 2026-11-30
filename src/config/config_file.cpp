@@ -19,6 +19,8 @@
 #include <unordered_set>
 #include "base_string.hpp"
 #include "vectormath.hpp"
+#include "time.hpp"
+#include "os.hpp"
 
 using namespace mcc::config;
 
@@ -408,7 +410,10 @@ static void config_recurse_header_files(vector<cf*> &subconfigs,vector<SourceFil
 }
 static void config_recurse_sub_projects(vector<cf*> &subconfigs,fpath path,fpath parent) {
     for (auto &s : cbu::iterate_dir(path)) {
+        string nm = s.filename();
         if (std::filesystem::is_directory(s)) {
+            if (nm == ".mcc" or nm == ".git" or nm == "pkgbuild" or nm == "latest") continue;
+
             config_recurse_sub_projects(subconfigs,s,parent);
             continue;
         }
@@ -450,6 +455,12 @@ static void config_recurse_sub_projects(vector<cf*> &subconfigs,fpath path,fpath
     }
 }
 void mcc::config::update_config(cf *obj) {
+    Timer timer2{main_clock};
+    Timer timer{main_clock};
+
+    timer.set_baseline();
+    timer2.set_baseline();
+
     vector<cf*> subconfigs = obj->sub_projects;
     vector<SourceFileObject> sourcefiles = obj->source_files;
     vector<SourceFileObject> headerfiles = obj->header_files;
@@ -467,6 +478,9 @@ void mcc::config::update_config(cf *obj) {
 
     hpath = obj->directory;
     config_recurse_header_files(subconfigs,headerfiles,lpath,hpath);
+
+    cbu::log_debug(std::format("Reading files took {}",os_format_time(timer2.previous_delta())));
+    timer2.set_baseline();
 
     vector<SourceFileObject> source_proceed{};
     vector<SourceFileObject> test_proceed{};
@@ -497,6 +511,9 @@ void mcc::config::update_config(cf *obj) {
         header_proceed.push_back(s);
     }
 
+    cbu::log_debug(std::format("Updating files took {}",os_format_time(timer2.previous_delta())));
+    timer2.set_baseline();
+
     obj->source_files = source_proceed;
     obj->test_files = test_proceed;
     obj->header_files = header_proceed;
@@ -520,6 +537,7 @@ void mcc::config::update_config(cf *obj) {
     fmt.save_config(obj);
 
     mcc::lsp::generate_all_lsps_for_config(obj);
+    cbu::log_debug(std::format("Updating config took {}",os_format_time(timer.previous_delta())));
 }
 
 void mcc::config::init() {

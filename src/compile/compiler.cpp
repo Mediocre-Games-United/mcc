@@ -269,11 +269,12 @@ static string get_LINKER_INCLUDES(mcc::config::ConfigObject *cfg,mcc::compiler::
             LINKER_INCLUDES += std::format(" -l{} ",s.linux_package.link_name);
         }
     } else {
-        LINKER_FLAGS = " -lopengl32 -lole32 -lshell32 -lkernel32 -luuid ";
+        LINKER_FLAGS = " -lopengl32 -lole32 -lshell32 -lkernel32 -luuid -lws2_32 ";
         for (auto &e : external) {
             auto &s = e.obj;
             auto &cfg = e.cfg;
             if (!s.win_ext_binary) continue;
+            if (s.win_ext_binary.bin_name.empty()) continue;
 
             cbu::log_debug(std::format("Adding {} to flags",s.win_ext_binary.download_url));
             fpath b = get_external_binary_path(cfg,s.name,&platform_windows) / "bin";
