@@ -74,6 +74,7 @@ static U8 install_binary_package(ConfigObject *cfg,string name,ExternalBinary bi
     std::filesystem::create_directories(binpath);
 
     fpath tldpath = dpath / bin.tld;
+
     U8 code;
     if (!std::filesystem::exists(apath)) {
         cbu::log_info("Downloading archive");
@@ -96,6 +97,9 @@ static U8 install_binary_package(ConfigObject *cfg,string name,ExternalBinary bi
         cbu::log_error(false,std::format("TLD Path is invalid! {}",tldpath));
 
         return -1;
+    }
+    if (std::filesystem::exists(tldpath / ".install_ran")) {
+        return 0;
     }
     if (std::filesystem::exists(tldpath / ".cmd_ran")) {
         cbu::log_verbose("Install cmd already ran!");
@@ -142,6 +146,8 @@ static U8 install_binary_package(ConfigObject *cfg,string name,ExternalBinary bi
             }
         }
     }
+
+    std::ofstream(std::string(tldpath / ".install_ran")).close();
 
     return 0;
 }

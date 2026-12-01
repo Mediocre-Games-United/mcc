@@ -207,6 +207,7 @@ static U8 bundle_folder(fpath tpath,fpath bpath,string exe_name,mcc::config::Con
 
     return 0;
 }
+
 static U8 export_bundle(mcc::config::ConfigObject *cfg,mcc::compiler::Platform pt,mcc::compiler::BuildType tp,mcc::version::Version ver) {
     fpath export_path = mcc::compiler::get_export_path(cfg,&mcc::config::export_type_bundle,tp,pt,ver);
 
@@ -225,6 +226,10 @@ static U8 export_installer(mcc::config::ConfigObject *cfg,mcc::compiler::Platfor
     }
     if (!pkg.set_name(cfg->install_pkg_name,cfg->install_pkg_readable)) {
         cbu::log_error(false,"Failed to set name to install pkg");
+        return 1;
+    }
+    if (!pkg.set_exe(cfg->get_raw_name())) {
+        cbu::log_error(false,"Failed to set exe to install pkg");
         return 1;
     }
 
