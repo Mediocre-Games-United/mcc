@@ -31,7 +31,7 @@ int standard_mode(string cmd) {
 static void enter_interactive() {
     cbu::log_success("Entering interactive mode");
 
-    si::UpdateProtocol pr{"127.0.0.1",APP_NAME,si::Version(VERSION_MAJOR,VERSION_MINOR,VERSION_PATCH)};
+    si::UpdateProtocol pr{"127.0.0.1",3000,APP_NAME,si::Version(VERSION_MAJOR,VERSION_MINOR,VERSION_PATCH)};
     if (!pr.fetch_sync()) {
         cbu::log_warn("Failed to fetch update data");
     }
