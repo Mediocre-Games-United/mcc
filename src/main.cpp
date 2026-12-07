@@ -1,6 +1,7 @@
 #include "cbu_state.hpp"
 #include "compiler.hpp"
 #include "file.hpp"
+#include "install_obj.hpp"
 #define CBU_RUN_SHELL_COMMAND_IMPLEMENTATION
 #include "shell.hpp"
 
@@ -28,13 +29,26 @@ int standard_mode(string cmd) {
 
     return mcc::run_command(cmd);
 }
+static void check_updates() {
+    auto v = si::Version(VERSION_MAJOR,VERSION_MINOR,VERSION_PATCH);
+    si::UpdateProtocol pr{"127.0.0.1",3000,APP_NAME,v};
+    if (!pr.fetch_sync()) {
+        cbu::log_warn("Failed to fetch update data");
+        return;
+    }
+
+    if (!pr.is_version_outdated()) {
+        cbu::log_success("Version is up-to-date!");
+        return;
+    }
+
+    cbu::log_warn("Version is out of date! Run 'update' to update to the latest version");
+    cbu::log_info(std::format("Current version: {}, Remote version: {}",v.get_version_string("."),pr.get_remote_version().get_version_string(".")));
+}
 static void enter_interactive() {
     cbu::log_success("Entering interactive mode");
 
-    si::UpdateProtocol pr{"127.0.0.1",3000,APP_NAME,si::Version(VERSION_MAJOR,VERSION_MINOR,VERSION_PATCH)};
-    if (!pr.fetch_sync()) {
-        cbu::log_warn("Failed to fetch update data");
-    }
+    check_updates();
 
     string cmd;
     while (is_running) {
