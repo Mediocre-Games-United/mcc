@@ -349,13 +349,9 @@ static U8 update() {
     cbu::cli_get_valid_bool(&res,true);
     if (!res) return 0;
 
-    pr.start_download();
-    while (!pr.download_step()) {
-        F64 alpha;
-        U64 bytes,max;
-        cbu::log_info(std::format("Downloading data: {}/{} ({:.2f}%)",os_format_memory(bytes),os_format_memory(max),alpha / 100.0));
-    }
+    pr.download();
     if (!pr.download_succesful()) cbu::log_error(false,"Download failed");
+    pr.update();
 
     cbu::log_success("Download succesful");
     return 0;

@@ -210,7 +210,7 @@ U8 mcc::compiler::build_object(fpath src_path,fpath build_path,mcc::config::Sour
 
     std::filesystem::create_directories(abs_obj_path.parent_path());
 
-    string output;
+    std::string output;
     string cmd = std::format("{} -MMD -MP {} {} {} {} {} -c {} -o {}",
                              CXX,CXX_FLAGS,INCLUDES,DEFINES,flags,get_version_defines(version),
                              abs_src_path,abs_obj_path);
@@ -285,7 +285,7 @@ static string get_LINKER_INCLUDES(mcc::config::ConfigObject *cfg,mcc::compiler::
     return LINKER_INCLUDES;
 }
 U8 mcc::compiler::link_object(fpath build_path,fpath output,string link_obj_files,string link_lib_files,mcc::config::ConfigObject *cfg,mcc::compiler::Platform pt,string link_flags_extra) {
-    string linker_output;
+    std::string linker_output;
     string linker_cmd = std::format("{} {} {} -Wl,--as-needed {} {} {} {} -o {}",CXX,CXX_FLAGS,
                                     link_obj_files,link_lib_files,
                                     get_LINKER_INCLUDES(cfg,pt),LINKER_FLAGS,link_flags_extra,output);
@@ -317,13 +317,14 @@ using namespace mcc::config;
 U8 mcc::compiler::build_all(mcc::config::ConfigObject *cfg,BuildType type,Platform pt,mcc::version::Version &version,mcc::config::ExportType exp,bool overwrite_version,vector<mcc::config::ConfigObject*> parents) {
     if (overwrite_version) {
         if (exp) {
-            string commit_id;
-            if (cbu::run_shell_command(cfg->directory,"git rev-parse --short=12 HEAD 2>/dev/null",&commit_id)) {
-                commit_id = "unknown";
+            std::string commit_id_o;
+            if (cbu::run_shell_command(cfg->directory,"git rev-parse --short=12 HEAD 2>/dev/null",&commit_id_o)) {
+                commit_id_o = "unknown";
             }
-            string date;
-
-            cbu::run_shell_command("/","date -u +\"%d-%m-%Y\"",&date);
+            std::string date_o;
+            cbu::run_shell_command("/","date -u +\"%d-%m-%Y\"",&date_o);
+            string commit_id = commit_id_o;
+            string date = date_o;
 
             commit_id.trim();
             date.trim();
@@ -496,7 +497,6 @@ U8 mcc::compiler::build_all(mcc::config::ConfigObject *cfg,BuildType type,Platfo
     if (work.empty()) {
         if (cfg->model != mcc::config::ConfigModel::EXECUTABLES_WITH_SHARED) {
             cbu::log_info("Everything is up to date or no source files exist!");
-            return 0;
         }
     } else {
         progress_index = 0;
@@ -509,21 +509,19 @@ U8 mcc::compiler::build_all(mcc::config::ConfigObject *cfg,BuildType type,Platfo
             return -1;
         }
         cbu::log_success("Compilation succesful!");
-        if (any_compiled) {
-            string link_flags_extra = "";
+    }
+    string link_flags_extra = "";
 
-            if (pt == &platform_windows) {
-                link_flags_extra = std::format("-Wl,--out-implib,out/{}",platform_windows.get_import_name(cfg->get_raw_name()));
-            }
-            if (link_object(build_path,link_path,link_obj_files,link_lib_files,cfg,pt,link_flags_extra)) return -1;
+    if (pt == &platform_windows) {
+        link_flags_extra = std::format("-Wl,--out-implib,out/{}",platform_windows.get_import_name(cfg->get_raw_name()));
+    }
+    if (link_object(build_path,link_path,link_obj_files,link_lib_files,cfg,pt,link_flags_extra)) return -1;
 
-            if (cfg->model == mcc::config::ConfigModel::SINGLE_EXECUTABLE) {
-                U8 r = mcc::libs::copy_libs(build_path,link_path,cfg,type,pt,exp,version);
-                if (r) {
-                    cbu::log_warn(std::format("Copylibs failed"));
-                    return -1;
-                }
-            }
+    if (cfg->model == mcc::config::ConfigModel::SINGLE_EXECUTABLE) {
+        U8 r = mcc::libs::copy_libs(build_path,link_path,cfg,type,pt,exp,version);
+        if (r) {
+            cbu::log_warn(std::format("Copylibs failed"));
+            return -1;
         }
     }
 
