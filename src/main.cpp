@@ -29,9 +29,9 @@ int standard_mode(string cmd) {
 
     return mcc::run_command(cmd);
 }
+si::Version siv = si::Version(VERSION_MAJOR,VERSION_MINOR,VERSION_PATCH);
+si::UpdateProtocol pr{"127.0.0.1",3000,APP_NAME,siv};
 static void check_updates() {
-    auto v = si::Version(VERSION_MAJOR,VERSION_MINOR,VERSION_PATCH);
-    si::UpdateProtocol pr{"127.0.0.1",3000,APP_NAME,v};
     if (!pr.fetch_sync()) {
         cbu::log_warn("Failed to fetch update data");
         return;
@@ -43,7 +43,7 @@ static void check_updates() {
     }
 
     cbu::log_warn("Version is out of date! Run 'update' to update to the latest version");
-    cbu::log_info(std::format("Current version: {}, Remote version: {}",v.get_version_string("."),pr.get_remote_version().get_version_string(".")));
+    cbu::log_info(std::format("Current version: {}, Remote version: {}",siv.get_version_string("."),pr.get_remote_version().get_version_string(".")));
 }
 static void enter_interactive() {
     cbu::log_success("Entering interactive mode");

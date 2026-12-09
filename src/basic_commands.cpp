@@ -18,6 +18,7 @@
 #include <filesystem>
 #include <format>
 #include <unordered_map>
+#include "os.hpp"
 
 #ifdef _WIN32
 static mcc::compiler::Platform default_platform = &mcc::compiler::platform_windows;
@@ -59,6 +60,7 @@ static U8 echo(string i) {
 
     return 0;
 }
+static U8 update();
 
 static std::unordered_map<cbu::StringName,mcc::compiler::BuildType> build_type_string_lookup;
 static std::unordered_map<cbu::StringName,mcc::compiler::Platform> build_platform_string_lookup;
@@ -94,6 +96,7 @@ void mcc::basic_commands::init() {
     mcc::add_command<>("gfix",&mcc::git::fix,{},"Attempts to fix any problems such as detached heads and weird states");
     mcc::add_command<string,string>("gclone",&mcc::git::clone,{"ClonePath","SourceURL"},"Clones a git repository from url to ClonePath");
     mcc::add_command<>("gclean",&mcc::git::clean,{},"Discards all changes! Dangerous!");
+    mcc::add_command<>("update",&update,{},"Check for updates and optionally update to the latest version");
 
     cbu::log_debug("Initialized basic commands");
 
@@ -329,5 +332,31 @@ static U8 clean_all() {
     });
     cbu::log_info("Succesfully cleaned");
 
+    return 0;
+}
+
+static U8 update() {
+    if (!pr.fetch_sync()) {
+        cbu::log_error(false,"Failed to fetch update data");
+        return 1;
+    }
+    if (!pr.is_version_outdated()) {
+        cbu::log_success("Version is up to date");
+        return 0;
+    }
+    bool res;
+    cbu::cli_input("Version is out of date, update to latest version? (default false)");
+    cbu::cli_get_valid_bool(&res,true);
+    if (!res) return 0;
+
+    pr.start_download();
+    while (!pr.download_step()) {
+        F64 alpha;
+        U64 bytes,max;
+        cbu::log_info(std::format("Downloading data: {}/{} ({:.2f}%)",os_format_memory(bytes),os_format_memory(max),alpha / 100.0));
+    }
+    if (!pr.download_succesful()) cbu::log_error(false,"Download failed");
+
+    cbu::log_success("Download succesful");
     return 0;
 }
