@@ -219,7 +219,7 @@ static U8 run_program() {
     });
 
     cbu::log_info("Starting program...");
-    U8 code = cbu::run_shell_command(build_path,std::format("{}/{}",build_path,mcc::compiler::platform_linux.get_exe_name(name)),NULL);
+    U8 code = cbu::run_shell_stream(build_path,std::format("{}/{}",build_path,mcc::compiler::platform_linux.get_exe_name(name)));
     if (code) {
         cbu::log_error(false,std::format("Program exited with code {}",code));
     } else cbu::log_success("Program exited with code 0!");

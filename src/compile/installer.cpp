@@ -14,7 +14,6 @@
 using namespace mcc::config;
 static U8 install_linux_package(ExternalPackage pck) {
     U8 code;
-    string output;
 
     string test_cmd,install_cmd = "";
     if (std::filesystem::exists("/usr/bin/pacman")) {
@@ -35,8 +34,8 @@ static U8 install_linux_package(ExternalPackage pck) {
 
         return -1;
     }
-    code = cbu::run_shell_command("/",test_cmd,&output);
-    if (code) code = cbu::run_shell_command("/",install_cmd,NULL);
+    code = cbu::run_shell_stream("/",test_cmd);
+    if (code) code = cbu::run_shell_stream("/",install_cmd);
     else cbu::log_info(std::format("{} is already installed",pck.name));
 
     if (code) {
@@ -49,21 +48,22 @@ static U8 install_linux_package(ExternalPackage pck) {
 }
 
 static bool find_copy_from_dir(fpath targetdir,fpath searchdir,string name) {
+    bool res = false;
     for (auto &p : cbu::iterate_dir(searchdir)) {
         if (p.is_directory()) {
-            if (find_copy_from_dir(targetdir,p,name)) return true;
+            if (find_copy_from_dir(targetdir,p,name)) res = true;
 
             continue;
         }
 
-        if (p.filename() != name) continue;
+        if (!p.filename().to_string().starts_with(name)) continue;
 
         std::error_code ec;
         std::filesystem::copy_file(p,targetdir / name,std::filesystem::copy_options::overwrite_existing,ec);
-        return true;
+        res = true;
     }
 
-    return false;
+    return res;
 }
 static U8 install_binary_package(ConfigObject *cfg,string name,ExternalBinary bin,mcc::compiler::Platform pt) {
     fpath root = mcc::compiler::get_external_binary_path(cfg,name,pt);
@@ -78,7 +78,7 @@ static U8 install_binary_package(ConfigObject *cfg,string name,ExternalBinary bi
     U8 code;
     if (!std::filesystem::exists(apath)) {
         cbu::log_info("Downloading archive");
-        code = cbu::run_shell_command(root,std::format("curl --fail --location --output {} {}",apath,bin.download_url),NULL);
+        code = cbu::run_shell_stream(root,std::format("curl --fail --location --output {} {}",apath,bin.download_url));
         if (code) {
             cbu::log_error(false,"Failed to download archive!");
             return -1;
@@ -98,13 +98,14 @@ static U8 install_binary_package(ConfigObject *cfg,string name,ExternalBinary bi
 
         return -1;
     }
-    if (std::filesystem::exists(tldpath / ".install_ran")) {
+    if (std::filesystem::exists(tldpath / ".install_ran2")) {
+        cbu::log_verbose("Installer already executed");
         return 0;
     }
     if (std::filesystem::exists(tldpath / ".cmd_ran")) {
         cbu::log_verbose("Install cmd already ran!");
     } else if (!bin.install_cmd.empty()) {
-        code = cbu::run_shell_command(tldpath,bin.install_cmd,NULL);
+        code = cbu::run_shell_stream(tldpath,bin.install_cmd);
         if (code) {
             cbu::log_error(false,"Install command failed");
             return -1;
@@ -147,7 +148,7 @@ static U8 install_binary_package(ConfigObject *cfg,string name,ExternalBinary bi
         }
     }
 
-    std::ofstream(std::string(tldpath / ".install_ran")).close();
+    std::ofstream(std::string(tldpath / ".install_ran2")).close();
 
     return 0;
 }

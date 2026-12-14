@@ -95,7 +95,7 @@ U8 mcc::libs::copy_libs(fpath target_path,fpath exe_file,mcc::config::ConfigObje
         std::filesystem::create_directories(target_path / "lib");
         std::filesystem::create_directories(target_path / "extlib");
         string output = "";
-        code = cbu::run_shell_command(build_path,get_extract_cmd_linux(exe_file),&output);
+        code = cbu::run_shell_capture(build_path,get_extract_cmd_linux(exe_file),&output);
 
         vector<string> list = output.split("\1");
 
@@ -202,7 +202,7 @@ U8 mcc::libs::copy_libs(fpath target_path,fpath exe_file,mcc::config::ConfigObje
             const fpath current_path = current;
             string output;
 
-            code = cbu::run_shell_command(
+            code = cbu::run_shell_capture(
                 build_path,
                 get_extract_cmd_win(current_path),
                                           &output

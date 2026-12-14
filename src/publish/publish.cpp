@@ -19,7 +19,7 @@ static U8 push_itchio(mcc::config::ConfigObject *cfg,mcc::version::Version versi
     cbu::log_info(std::format("itchio export: {}",(export_path)));
 
     string cmd = std::format("butler push ./export/ {}/{}:{}-{} --userversion \"{}\"",cfg->itchio_username,cfg->itchio_project,pt->name,tp->name,mcc::version::get_version_string(version,"."));
-    U8 code = cbu::run_shell_command(export_path,cmd,NULL);
+    U8 code = cbu::run_shell_stream(export_path,cmd);
     if (code) {
         cbu::log_error(false,"Itch.io push failed!");
         return -1;
@@ -33,17 +33,16 @@ inline string get_github_pkg_display(mcc::config::ConfigObject *cfg,mcc::version
 }
 static U8 publish_github(mcc::config::ConfigObject *cfg,mcc::version::Version version,vector<mcc::config::ExportClass> exp) {
     cbu::log_info("Finding repo");
-    string output;
     U8 code;
 
     string tag = mcc::version::get_version_string(version,".");
 
-    code = cbu::run_shell_command(cfg->directory,"gh repo view",&output);
+    code = cbu::run_shell_nocapture(cfg->directory,"gh repo view");
     if (code) {
         cbu::log_error(false,"No github repository found!");
         return -1;
     }
-    code = cbu::run_shell_command(cfg->directory,std::format("gh release view {}",tag),&output);
+    code = cbu::run_shell_silent(cfg->directory,std::format("gh release view {}",tag));
     if (!code) {
         cbu::log_error(false,"Github release for this version already exists!");
         cbu::cli_input("Overwrite the existing release? (default false)");
@@ -51,7 +50,7 @@ static U8 publish_github(mcc::config::ConfigObject *cfg,mcc::version::Version ve
         cbu::cli_get_valid_bool(&ans,true);
         if (!ans) return -1;
 
-        code = cbu::run_shell_command(cfg->directory,std::format("gh release delete {} --yes",tag),&output);
+        code = cbu::run_shell_nocapture(cfg->directory,std::format("gh release delete {} --yes",tag));
         if (code) {
             cbu::log_error(false,"Failed to delete old release");
 
@@ -59,7 +58,7 @@ static U8 publish_github(mcc::config::ConfigObject *cfg,mcc::version::Version ve
         }
     }
     cbu::log_info("Creating the release");
-    code = cbu::run_shell_command(cfg->directory,std::format("gh release create {} --title {} --generate-notes --draft",tag,tag),&output);
+    code = cbu::run_shell_nocapture(cfg->directory,std::format("gh release create {} --title {} --generate-notes --draft",tag,tag));
     if (code) {
         cbu::log_error(false,"Failed to create the github release");
 
@@ -81,7 +80,7 @@ static U8 publish_github(mcc::config::ConfigObject *cfg,mcc::version::Version ve
     }
 
     cbu::log_info("Uploading files");
-    code = cbu::run_shell_command(cfg->directory,std::format("gh release upload {} {}",tag,pkgs),&output);
+    code = cbu::run_shell_nocapture(cfg->directory,std::format("gh release upload {} {}",tag,pkgs));
     if (code) {
         cbu::log_error(false,"Failed to upload the packages");
 

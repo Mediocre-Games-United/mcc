@@ -210,11 +210,11 @@ U8 mcc::compiler::build_object(fpath src_path,fpath build_path,mcc::config::Sour
 
     std::filesystem::create_directories(abs_obj_path.parent_path());
 
-    std::string output;
+    string output;
     string cmd = std::format("{} -MMD -MP {} {} {} {} {} -c {} -o {}",
                              CXX,CXX_FLAGS,INCLUDES,DEFINES,flags,get_version_defines(version),
                              abs_src_path,abs_obj_path);
-    auto code = cbu::run_shell_command(build_path,cmd,&output);
+    auto code = cbu::run_shell_capture(build_path,cmd,&output);
 
     cbu::log_debug(std::format("Got code {} for {}",code,tgt.obj_path));
     if (code) {
@@ -285,12 +285,12 @@ static string get_LINKER_INCLUDES(mcc::config::ConfigObject *cfg,mcc::compiler::
     return LINKER_INCLUDES;
 }
 U8 mcc::compiler::link_object(fpath build_path,fpath output,string link_obj_files,string link_lib_files,mcc::config::ConfigObject *cfg,mcc::compiler::Platform pt,string link_flags_extra) {
-    std::string linker_output;
+    string linker_output;
     string linker_cmd = std::format("{} {} {} -Wl,--as-needed {} {} {} {} -o {}",CXX,CXX_FLAGS,
                                     link_obj_files,link_lib_files,
                                     get_LINKER_INCLUDES(cfg,pt),LINKER_FLAGS,link_flags_extra,output);
 
-    U8 linker_res = cbu::run_shell_command(build_path,linker_cmd,&linker_output);
+    U8 linker_res = cbu::run_shell_capture(build_path,linker_cmd,&linker_output);
     if (linker_res) {
         cbu::log_warn(std::format("Linker returned {} with output {}",linker_res,linker_output));
         return -1;
@@ -317,14 +317,12 @@ using namespace mcc::config;
 U8 mcc::compiler::build_all(mcc::config::ConfigObject *cfg,BuildType type,Platform pt,mcc::version::Version &version,mcc::config::ExportType exp,bool overwrite_version,vector<mcc::config::ConfigObject*> parents) {
     if (overwrite_version) {
         if (exp) {
-            std::string commit_id_o;
-            if (cbu::run_shell_command(cfg->directory,"git rev-parse --short=12 HEAD 2>/dev/null",&commit_id_o)) {
-                commit_id_o = "unknown";
+            string commit_id;
+            if (cbu::run_shell_capture(cfg->directory,"git rev-parse --short=12 HEAD 2>/dev/null",&commit_id)) {
+                commit_id = "unknown";
             }
-            std::string date_o;
-            cbu::run_shell_command("/","date -u +\"%d-%m-%Y\"",&date_o);
-            string commit_id = commit_id_o;
-            string date = date_o;
+            string date;
+            cbu::run_shell_capture("/","date -u +\"%d-%m-%Y\"",&date);
 
             commit_id.trim();
             date.trim();

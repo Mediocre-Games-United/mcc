@@ -80,7 +80,7 @@ static U8 read_current_git_status(fpath dir,GitStatus &status) {
     status.dir = dir;
     string output;
 
-    if (cbu::run_shell_command(dir,"git status --porcelain=v2 --branch -z",&output)) {
+    if (cbu::run_shell_capture(dir,"git status --porcelain=v2 --branch -z",&output)) {
         status.valid = false;
         cbu::log_error(false,"git status failed! Maybe a git repository doesn't exist?");
         return -1;
@@ -153,7 +153,7 @@ static U8 read_current_git_status(fpath dir,GitStatus &status) {
         }
     }
 
-    if (cbu::run_shell_command(dir,"git submodule status",&output)) {
+    if (cbu::run_shell_capture(dir,"git submodule status",&output)) {
         status.valid = false;
         cbu::log_error(false,"git submodule status failed! Maybe a git repository doesn't exist?");
 
@@ -196,8 +196,7 @@ static GitStatus get_general_status(fpath dir,bool get_network) {
         std::atomic<bool> succesful = true;
         for (auto &d : dirs) {
             calls.push_back([d,&succesful]() {
-                string output;
-                U8 code = cbu::run_shell_command(d,"git fetch",&output);
+                U8 code = cbu::run_shell_nocapture(d,"git fetch");
                 if (!code) return;
 
                 cbu::log_error(false,"git fetch failed!");
@@ -215,7 +214,7 @@ static GitStatus get_general_status(fpath dir,bool get_network) {
                 cbu::log_error(false,"Branch cannot be empty");
                 return {.valid = false};
             }
-            if (cbu::run_shell_command(dir,std::format("git checkout {}",br),&output)) {
+            if (cbu::run_shell_nocapture(dir,std::format("git checkout {}",br))) {
                 cbu::log_error(false,"git checkout failed! Invalid branch name?");
                 return {.valid = false};
             }
@@ -223,7 +222,7 @@ static GitStatus get_general_status(fpath dir,bool get_network) {
             if (read_current_git_status(dir,status)) return status;
         }
         if (!status.is_remote and status.is_attached) {
-            if (cbu::run_shell_command(dir,std::format("git branch -u origin/{} {}",status.branch,status.branch),&output)) {
+            if (cbu::run_shell_nocapture(dir,std::format("git branch -u origin/{} {}",status.branch,status.branch))) {
                 return {.valid = false};
             }
             if (read_current_git_status(dir,status)) return status;
@@ -234,8 +233,7 @@ static GitStatus get_general_status(fpath dir,bool get_network) {
 }
 
 static U8 discard_all(fpath dir) {
-    string output;
-    return cbu::run_shell_command(dir,"git reset --hard; git clean -fd",&output);
+    return cbu::run_shell_nocapture(dir,"git reset --hard; git clean -fd");
 }
 static U8 prompt_remove_unsaved(GitStatus status,fpath dir) {
     string output;
@@ -258,7 +256,6 @@ static U8 sync_dir(GitStatus status,fpath dir) {
     vector<std::function<void()>> work{};
     for (auto &d : dirs) {
         work.push_back([d,&succesful,&read_mutex]() {
-            string output;
             U8 code = 0;
             GitStatus status{};
 
@@ -275,9 +272,9 @@ static U8 sync_dir(GitStatus status,fpath dir) {
             if (status.ahead > 0 and status.behind > 0) {
                 cbu::log_warn("Remote and local are out of sync!");
 
-                code = cbu::run_shell_command(d,std::format("git pull --rebase"),&output);
+                code = cbu::run_shell_nocapture(d,std::format("git pull --rebase"));
                 if (code) {
-                    code = cbu::run_shell_command(d,std::format("git rebase --abort"),&output);
+                    code = cbu::run_shell_nocapture(d,std::format("git rebase --abort"));
 
                     cbu::log_error(false,"Conflict detected!");
                     succesful = false;
@@ -290,7 +287,7 @@ static U8 sync_dir(GitStatus status,fpath dir) {
             if (status.ahead > 0) {
                 cbu::log_info("Pushing local changes");
 
-                if (cbu::run_shell_command(d,std::format("git push"),&output)) {
+                if (cbu::run_shell_nocapture(d,std::format("git push"))) {
                     cbu::log_error(false,"git push failed!");
 
                     succesful = false;
@@ -300,7 +297,7 @@ static U8 sync_dir(GitStatus status,fpath dir) {
             } else if (status.behind > 0) {
                 cbu::log_info("Pulling changes from remote");
 
-                if (cbu::run_shell_command(d,std::format("git pull"),&output)) {
+                if (cbu::run_shell_nocapture(d,std::format("git pull"))) {
                     cbu::log_error(false,"git pull failed!");
 
                     succesful = false;
@@ -318,7 +315,6 @@ static U8 sync_dir(GitStatus status,fpath dir) {
 }
 
 static U8 fix_dir(fpath dir) {
-    string output;
     GitStatus status = get_general_status(dir,true);
     if (!status.valid) {
         cbu::log_error(false,"Status is invalid! Does a git repository exist?");
@@ -339,7 +335,7 @@ static U8 fix_dir(fpath dir) {
             return -1;
         }
 
-        if (cbu::run_shell_command(dir,std::format("git checkout {}",branch),&output)) {
+        if (cbu::run_shell_nocapture(dir,std::format("git checkout {}",branch))) {
             cbu::log_error(false,"Git checkout failed");
 
             return -1;
@@ -392,7 +388,6 @@ static U8 print_status_full(fpath dir,bool full) {
     return 0;
 }
 static U8 checkout_branch(fpath dir,string target) {
-    string output;
     GitStatus status = get_general_status(dir,true);
 
     if (!status.valid) return -1;
@@ -403,7 +398,7 @@ static U8 checkout_branch(fpath dir,string target) {
 
         return -1;
     }
-    if (cbu::run_shell_command(dir,std::format("git checkout {}",target),&output)) {
+    if (cbu::run_shell_nocapture(dir,std::format("git checkout {}",target))) {
         cbu::log_error(false,"Git checkout failed");
 
         return -1;
@@ -459,7 +454,6 @@ static U8 undo_dir(fpath dir) {
     GitStatus status = get_general_status(dir,true);
 
     if (!status.valid) return -1;
-    string output;
 
     if (!status.is_remote) {
         cbu::log_error(false,"Your branch is not connected to the remote!");
@@ -472,7 +466,7 @@ static U8 undo_dir(fpath dir) {
         cbu::cli_get_valid_bool(&res,true);
         if (!res) return 1;
     }
-    U8 code = cbu::run_shell_command(mcc::state::active_config->directory,"git reset HEAD~1",&output);
+    U8 code = cbu::run_shell_nocapture(mcc::state::active_config->directory,"git reset HEAD~1");
     if (code) return code;
 
     print_status_full(dir,true);
@@ -517,7 +511,6 @@ U8 mcc::git::commit_all(string msg) {
     U8 code = 0;
     mcc::state::state_safe([&code,msg]() {
         fpath dir = mcc::state::current_project;
-        string output;
 
         GitStatus status = get_general_status(dir,false);
 
@@ -527,9 +520,9 @@ U8 mcc::git::commit_all(string msg) {
             return;
         }
 
-        code = cbu::run_shell_command(dir,"git add .",&output);
+        code = cbu::run_shell_nocapture(dir,"git add .");
         if (code) return;
-        code = cbu::run_shell_command(dir,std::format("git commit -m \"{}\"",msg),&output);
+        code = cbu::run_shell_nocapture(dir,std::format("git commit -m \"{}\"",msg));
         if (code) return;
 
         cbu::log_success("Commit succesful");
@@ -546,7 +539,6 @@ U8 mcc::git::commit_all_sub(string sub,string msg) {
     U8 code = 0;
     mcc::state::state_safe([&code,msg,sub]() {
         fpath dir = mcc::state::current_project / sub;
-        string output;
 
         GitStatus status = get_general_status(dir,false);
 
@@ -556,9 +548,9 @@ U8 mcc::git::commit_all_sub(string sub,string msg) {
             return;
         }
 
-        code = cbu::run_shell_command(dir,"git add .",&output);
+        code = cbu::run_shell_nocapture(dir,"git add .");
         if (code) return;
-        code = cbu::run_shell_command(dir,std::format("git commit -m \"{}\"",msg),&output);
+        code = cbu::run_shell_nocapture(dir,std::format("git commit -m \"{}\"",msg));
         if (code) return;
 
         cbu::log_success("Commit succesful");
@@ -606,15 +598,14 @@ U8 mcc::git::new_branch(string from,string name) {
             code = -1;
             return;
         }
-        string output;
 
-        if (cbu::run_shell_command(dir,std::format("git checkout -b {}",name),&output)) {
+        if (cbu::run_shell_nocapture(dir,std::format("git checkout -b {}",name))) {
             cbu::log_error(false,"Failed to create new branch");
 
             code = -1;
             return;
         }
-        if (cbu::run_shell_command(dir,std::format("git push -u origin {}",name),&output)) {
+        if (cbu::run_shell_nocapture(dir,std::format("git push -u origin {}",name))) {
             cbu::log_error(false,"Failed to push new branch");
 
             code = -1;
@@ -647,7 +638,7 @@ U8 mcc::git::clone(string target,string url) {
     fpath dir = target;
 
     std::filesystem::create_directories(dir.parent_path());
-    if (cbu::run_shell_command(dir.parent_path(),std::format("git clone --recurse-submodules {} {}",url,dir),NULL)) {
+    if (cbu::run_shell_stream(dir.parent_path(),std::format("git clone --recurse-submodules {} {}",url,dir))) {
         cbu::log_error(false,"Failed to clone repository");
 
         return -1;

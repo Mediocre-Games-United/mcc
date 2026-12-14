@@ -172,11 +172,11 @@ static U8 bundle_folder(fpath tpath,fpath bpath,string exe_name,mcc::config::Con
     string output;
     U8 code;
     if (pt == &mcc::compiler::platform_windows) {
-        code = cbu::run_shell_command(bpath,std::format("x86_64-w64-mingw32-objcopy -I binary -O pe-x86-64 -B i386:x86-64 package.tar.xz package.o"),&output);
+        code = cbu::run_shell_capture(bpath,std::format("x86_64-w64-mingw32-objcopy -I binary -O pe-x86-64 -B i386:x86-64 package.tar.xz package.o"),&output);
 
         ext = std::format("-Iwin");
     } else {
-        code = cbu::run_shell_command(bpath,std::format("objcopy -I binary -O elf64-x86-64 --rename-section .data=.rodata,alloc,load,readonly,data,contents package.tar.xz package.o"),&output);
+        code = cbu::run_shell_capture(bpath,std::format("objcopy -I binary -O elf64-x86-64 --rename-section .data=.rodata,alloc,load,readonly,data,contents package.tar.xz package.o"),&output);
     }
     if (code) {
         cbu::log_error(false,"Failed to embed package.tar.xz");
@@ -184,7 +184,7 @@ static U8 bundle_folder(fpath tpath,fpath bpath,string exe_name,mcc::config::Con
         return 1;
     }
     fpath bres = cbu::resolve_path("res://bundler");
-    code = cbu::run_shell_command(bres,std::format("{} -g -O0 {} -DRUN_APP_NAME=\\\"{}\\\" -c bundler.cpp -o {}",pt->toolchain,ext,pt->get_exe_name(exe_name),bpath / "bundler.o"),&output);
+    code = cbu::run_shell_capture(bres,std::format("{} -g -O0 {} -DRUN_APP_NAME=\\\"{}\\\" -c bundler.cpp -o {}",pt->toolchain,ext,pt->get_exe_name(exe_name),bpath / "bundler.o"),&output);
     if (code) {
         cbu::log_error(false,std::format("Failed to build bundler.o with output {}",output));
 
@@ -198,7 +198,7 @@ static U8 bundle_folder(fpath tpath,fpath bpath,string exe_name,mcc::config::Con
     } else {
         cmd = std::format("{} bundler.o package.o -larchive -o {}",pt->toolchain,out);
     }
-    code = cbu::run_shell_command(bpath,cmd,&output);
+    code = cbu::run_shell_capture(bpath,cmd,&output);
     if (code) {
         cbu::log_error(false,std::format("Failed to link bundler with output {}",output));
 
@@ -263,7 +263,7 @@ static U8 export_installer(mcc::config::ConfigObject *cfg,mcc::compiler::Platfor
 
     if (!std::filesystem::exists(export_path / "gpkg.tar.gz")) {
         fpath dpath = tmp / ".mccd";
-        if (cbu::run_shell_command(tmp,"curl --location --fail -OJ https://raw.githubusercontent.com/Mediocre-Games-United/si-gui/refs/heads/main/.mccd",NULL)) {
+        if (cbu::run_shell_stream(tmp,"curl --location --fail -OJ https://raw.githubusercontent.com/Mediocre-Games-United/si-gui/refs/heads/main/.mccd")) {
             cbu::log_error(false,"Failed to download installer dfile");
             return 1;
         }
@@ -276,7 +276,7 @@ static U8 export_installer(mcc::config::ConfigObject *cfg,mcc::compiler::Platfor
         cbu::cli_get_valid_bool(&res,true);
         if (!res) return 1;
 
-        if (cbu::run_shell_command(export_path,std::format("curl --location --fail -Jo gpkg.tar.gz {}",pkgdownload),NULL)) {
+        if (cbu::run_shell_stream(export_path,std::format("curl --location --fail -Jo gpkg.tar.gz {}",pkgdownload))) {
             cbu::log_error(false,"Failed to download installer gui package");
             return 1;
         }
