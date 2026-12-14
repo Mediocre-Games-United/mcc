@@ -354,5 +354,5 @@ static U8 update() {
     pr.update();
 
     cbu::log_success("Download succesful");
-    return 0;
+    return 137;
 }
