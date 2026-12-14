@@ -49,6 +49,7 @@ static void enter_interactive() {
     cbu::log_success("Entering interactive mode");
 
     check_updates();
+    cbu::cli_init();
 
     string cmd;
     while (is_running) {
@@ -63,6 +64,7 @@ static void enter_interactive() {
         if (mcc::consume_interrupt()) is_running = false;
     }
     cbu::log_info("Gracefully closing program");
+    cbu::cli_deinit();
 }
 static int handle_parser_output(cbu::parser_output pout) {
     if (pout.values.contains('n')) {
@@ -128,6 +130,7 @@ static int handle_parser_output(cbu::parser_output pout) {
 
 int main(int argc,char *argv[]) {
     cbu::init_log_saving();
+
     int exit = 0;
     cbu::set_interrupt_handler(mcc::interrupt_count);
 
