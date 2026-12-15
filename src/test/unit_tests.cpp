@@ -124,7 +124,7 @@ static U8 run_test(mcc::config::ConfigObject *cfg,mcc::version::Version ver) {
         test_work.push_back([build_path,opath,&succesful]() {
             string output;
 
-            U8 res = cbu::run_shell_command(build_path,std::format("{}/{}",(opath),platform->get_exe_name("run_test")),NULL);
+            U8 res = cbu::run_shell_stream(build_path,std::format("{}/{}",(opath),platform->get_exe_name("run_test")));
             if (mcc::consume_interrupt()) {
                 succesful = false;
                 return;

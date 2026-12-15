@@ -1,6 +1,7 @@
 #include "cbu_state.hpp"
 #include "compiler.hpp"
 #include "file.hpp"
+#include "install_obj.hpp"
 #define CBU_RUN_SHELL_COMMAND_IMPLEMENTATION
 #include "shell.hpp"
 
@@ -18,6 +19,7 @@
 #include "workers.hpp"
 #include <filesystem>
 #include <format>
+#include "protocol.hpp"
 
 
 
@@ -27,8 +29,27 @@ int standard_mode(string cmd) {
 
     return mcc::run_command(cmd);
 }
+si::Version siv = si::Version(VERSION_MAJOR,VERSION_MINOR,VERSION_PATCH);
+si::UpdateProtocol pr{"https://si.inthestars.xyz",443,APP_NAME,siv};
+static void check_updates() {
+    if (!pr.fetch_sync()) {
+        cbu::log_warn("Failed to fetch update data");
+        return;
+    }
+
+    if (!pr.is_version_outdated()) {
+        cbu::log_success("Version is up-to-date!");
+        return;
+    }
+
+    cbu::log_warn("Version is out of date! Run 'update' to update to the latest version");
+    cbu::log_info(std::format("Current version: {}, Remote version: {}",siv.get_version_string("."),pr.get_remote_version().get_version_string(".")));
+}
 static void enter_interactive() {
     cbu::log_success("Entering interactive mode");
+
+    check_updates();
+    cbu::cli_init();
 
     string cmd;
     while (is_running) {
@@ -43,6 +64,7 @@ static void enter_interactive() {
         if (mcc::consume_interrupt()) is_running = false;
     }
     cbu::log_info("Gracefully closing program");
+    cbu::cli_deinit();
 }
 static int handle_parser_output(cbu::parser_output pout) {
     if (pout.values.contains('n')) {
@@ -108,6 +130,7 @@ static int handle_parser_output(cbu::parser_output pout) {
 
 int main(int argc,char *argv[]) {
     cbu::init_log_saving();
+
     int exit = 0;
     cbu::set_interrupt_handler(mcc::interrupt_count);
 

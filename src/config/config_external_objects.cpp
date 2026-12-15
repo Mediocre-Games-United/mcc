@@ -40,14 +40,13 @@ bool download_and_extract_binary(
         std::format("Downloading {} archive...", platform_name)
     );
 
-    const U8 download_code = cbu::run_shell_command(
+    const U8 download_code = cbu::run_shell_stream(
         temp_path,
         std::format(
             "curl --fail --location --output \"{}\" \"{}\"",
             archive_path,
             url
-        ),
-        nullptr
+        )
     );
 
     if (download_code != 0) {
