@@ -1,5 +1,6 @@
 #pragma once
 #include "base_types.hpp"
+#include "install_obj.hpp"
 #include "logger.hpp"
 #include "base_string.hpp"
 #include "file.hpp"
@@ -121,10 +122,28 @@ namespace mcc::config {
         compiler::Platform platform;
         compiler::BuildType buildtype;
 
-        bool operator!=(const ExportClass &other) {
+        bool operator!=(const ExportClass &other) const {
             return type != other.type or platform != other.platform or buildtype != other.buildtype;
         }
     };
+
+    struct SiProviderStruct : compiler::BaseTypeStruct {
+        SiProviderStruct(U8 index,const char *name,si::ProviderType type);
+        const char *name;
+        si::ProviderType type;
+    };
+    using SiProvider = const SiProviderStruct*;
+    struct SiTypeStruct : compiler::BaseTypeStruct {
+        SiTypeStruct(U8 index,const char *name,si::InstallType type);
+        const char *name;
+        si::InstallType type;
+    };
+    using SiType = const SiTypeStruct*;
+
+    extern const SiProviderStruct si_provider_github;
+    extern const SiTypeStruct si_type_shell_script;
+    SiProvider get_si_provider_index(U8 index);
+    SiType get_si_type_index(U8 index);
 
     struct ConfigObject { // a template object that can be used to generate compile targets, should not have any functionality, only an object describing the project
         ~ConfigObject() { remove_name(); }
@@ -159,6 +178,10 @@ namespace mcc::config {
             itchio_username = other.itchio_username;
             itchio_project = other.itchio_project;
 
+            si_server_url = other.si_server_url;
+            si_type = other.si_type;
+            si_provider = other.si_provider;
+
             stamp = other.stamp;
             modified = true;
         }
@@ -187,6 +210,15 @@ namespace mcc::config {
 
         string install_pkg_name;
         string install_pkg_readable;
+
+        string si_server_url = "";
+        string si_username = "";
+        string si_target = "";
+        SiType si_type = NULL;
+        SiProvider si_provider = NULL;
+        inline bool has_si() const {
+            return !si_server_url.empty() and si_type and si_provider;
+        }
 
         bool is_registered = false;
         inline void set_name(string n) { name = n; }

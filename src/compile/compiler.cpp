@@ -1,7 +1,7 @@
 #include "compiler.hpp"
 #include "base_types.hpp"
 #include "commands.hpp"
-#include "config/config_file.hpp"
+#include "config_file.hpp"
 #include "file.hpp"
 #include "installer.hpp"
 #include "libs.hpp"
@@ -137,7 +137,7 @@ static void log_progress() {
 
 static string CXX = "/usr/bin/g++ ";
 static string CXX_FLAGS = "";
-static string LINKER_FLAGS = "";
+static thread_local string LINKER_FLAGS = "";
 static string INCLUDES = "-Iinclude ";
 static string DEFINES = "";
 

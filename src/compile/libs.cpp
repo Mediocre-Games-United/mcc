@@ -101,7 +101,7 @@ U8 mcc::libs::copy_libs(fpath target_path,fpath exe_file,mcc::config::ConfigObje
 
         cbu::log_verbose(output);
         for (auto &s : list) {
-            cbu::log_info(std::format("Found lib {}",s));
+            cbu::log_debug(std::format("Found lib {}",s));
             for (auto c : s) {
                 cbu::log_debug(std::format("{} ({})",string(c),U32(c)));
             }

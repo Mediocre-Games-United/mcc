@@ -19,7 +19,6 @@
 #include "workers.hpp"
 #include <filesystem>
 #include <format>
-#include "protocol.hpp"
 
 
 
@@ -29,8 +28,6 @@ int standard_mode(string cmd) {
 
     return mcc::run_command(cmd);
 }
-si::Version siv = si::Version(VERSION_MAJOR,VERSION_MINOR,VERSION_PATCH);
-si::UpdateProtocol pr{"https://si.inthestars.xyz",443,APP_NAME,siv};
 static void check_updates() {
     if (!pr.fetch_sync()) {
         cbu::log_warn("Failed to fetch update data");

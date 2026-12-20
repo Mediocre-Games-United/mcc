@@ -1,4 +1,5 @@
 #include "unit_tests.hpp"
+#include "ansi.hpp"
 #include "commands.hpp"
 #include "compiler.hpp"
 #include "config_file.hpp"
@@ -11,6 +12,8 @@
 #include "workers.hpp"
 #include <format>
 #include <functional>
+#include "time.hpp"
+#include "os.hpp"
 
 static mcc::compiler::BuildType buildtype = &mcc::compiler::build_type_release;
 #ifdef _WIN32
@@ -70,25 +73,20 @@ static void log_test_progress() {
     cbu::log_info(std::format("Progress: {}/{} ({:.2f}%)",progress_index,progress_max,F64(progress_index) / F64(progress_max) * 100.0));
     progress_mutex.unlock();
 }
-static U8 run_test(mcc::config::ConfigObject *cfg,mcc::version::Version ver) {
+static U8 build_test(mcc::config::ConfigObject *cfg,mcc::version::Version ver) {
     for (auto &c : cfg->sub_projects) {
-        U8 code = run_test(c,ver);
+        U8 code = build_test(c,ver);
         if (code) return code;
     }
 
-    cbu::log_info("Building tests");
-
     cbu::log_verbose(std::format("Test main: {}",(cfg->test_main_source.path)));
     vector<std::function<void()>> work{};
-    vector<std::function<void()>> test_work{};
 
     fpath build_path = mcc::compiler::get_build_path(cfg,buildtype,platform,exptype,ver);
     fpath srcdir = cfg->directory / cfg->src_directory;
 
     std::atomic<bool> succesful = true;
     bool did_compile = false;
-    progress_max = 0;
-    progress_index = 0;
     for (auto t : cfg->test_files) {
         string flags = std::format("-DIS_IN_TEST=1 -DCURRENT_TEST_NAME=\"\\\"{}\\\"\"",t.name);
 
@@ -121,23 +119,6 @@ static U8 run_test(mcc::config::ConfigObject *cfg,mcc::version::Version ver) {
                 return;
             }
         });
-        test_work.push_back([build_path,opath,&succesful]() {
-            string output;
-
-            U8 res = cbu::run_shell_stream(build_path,std::format("{}/{}",(opath),platform->get_exe_name("run_test")));
-            if (mcc::consume_interrupt()) {
-                succesful = false;
-                return;
-            }
-
-            if (res) {
-                succesful = false;
-                return;
-            }
-
-            log_test_progress();
-        });
-        progress_max += 1;
     }
 
     if (work.empty()) {
@@ -151,7 +132,49 @@ static U8 run_test(mcc::config::ConfigObject *cfg,mcc::version::Version ver) {
         cbu::log_error(false,"Failed to build tests");
         return 1;
     }
-    cbu::log_success("Tests built succesfully, starting tests...");
+
+    return 0;
+}
+
+static U8 run_test(mcc::config::ConfigObject *cfg,mcc::version::Version ver) {
+    for (auto &c : cfg->sub_projects) {
+        U8 code = run_test(c,ver);
+        if (code) return code;
+    }
+
+
+    vector<std::function<void()>> test_work{};
+
+    fpath build_path = mcc::compiler::get_build_path(cfg,buildtype,platform,exptype,ver);
+
+    std::atomic<bool> succesful = true;
+    progress_max = 0;
+    progress_index = 0;
+    for (auto t : cfg->test_files) {
+        fpath opath = fpath("tests") / t.name;
+
+        test_work.push_back([build_path,opath,&succesful,t]() {
+            string output;
+
+            Timer tm{main_clock};
+            U8 res = cbu::run_shell_capture(build_path,std::format("{}/{}",(opath),platform->get_exe_name("run_test")),&output);
+            F64 time = tm.previous_delta();
+            if (mcc::consume_interrupt()) {
+                succesful = false;
+                return;
+            }
+
+            if (res) {
+                cbu::log_error(false,std::format("Test '{}' failed in {} with output {}",cbu::ansi_wrap_bold(t.name),os_format_time(time),output));
+                succesful = false;
+                return;
+            }
+
+            cbu::log_success(std::format("Test '{}' succesful in {}",cbu::ansi_wrap_bold(t.name),os_format_time(time)));
+            log_test_progress();
+        });
+        progress_max += 1;
+    }
 
     succesful = true;
     cbu::run_tasks_sync(test_work);
@@ -175,5 +198,8 @@ U8 mcc::test::run_all_tests(mcc::config::ConfigObject *cfg) {
     c = mcc::packager::package_all(cfg,buildtype,platform,exptype,cfg->version);
     if (c) return c;
 
+    cbu::log_info("Building tests");
+    if (build_test(cfg,cfg->version)) return -1;
+    cbu::log_success("Tests built succesfully, starting tests...");
     return run_test(cfg,cfg->version);
 }

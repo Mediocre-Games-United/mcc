@@ -3,15 +3,16 @@
 #include "compiler.hpp"
 #include "config_file.hpp"
 #include "file.hpp"
+#include "install_obj.hpp"
 #include "logger.hpp"
 #include "packager.hpp"
 #include "shell.hpp"
-#include "vectormath.hpp"
 #include "base_string.hpp"
 #include "version.hpp"
 #include <filesystem>
 #include <format>
 #include <unordered_set>
+#include "http.hpp"
 
 static U8 push_itchio(mcc::config::ConfigObject *cfg,mcc::version::Version version,mcc::compiler::Platform pt,mcc::compiler::BuildType tp) {
     fpath export_path = mcc::compiler::get_export_path(cfg,&mcc::config::export_type_itchio,tp,pt,version);
@@ -109,6 +110,87 @@ static U8 push_itchio_all(mcc::config::ConfigObject *cfg,mcc::version::Version v
 
     return 0;
 }
+static const char *key_path = "user://si-key";
+static U8 update_si(mcc::config::ConfigObject *cfg,mcc::version::Version ver) {
+    fpath kpath = cbu::resolve_path(key_path);
+    if (!kpath.exists()) {
+        cbu::log_error(false,"si-key not found");
+        return -1;
+    }
+
+    string authkey;
+    if (!kpath.read(&authkey)) {
+        cbu::log_error(false,"Failed to read si-key");
+        return -1;
+    }
+    authkey.trim();
+
+    cbu::HTTP::URI uri = cbu::HTTP::URI(cfg->si_server_url).append_path("v1");
+
+    U8 code = -1;
+    auto post_new = [uri,&code,cfg,ver,authkey]() {
+        cbu::json js;
+        si::DBJFormat fmt;
+        umap<string,cbu::json::token> o;
+        umap<string,cbu::json::token> v;
+        v["major"].set_number(ver.major);
+        v["minor"].set_number(ver.minor);
+        v["patch"].set_number(ver.patch);
+
+        o["version"].set_object(v);
+        o["install_type"].set_number(int(cfg->si_type->type));
+        o["provider_type"].set_number(int(cfg->si_provider->type));
+        o["provider_username"].set_string(cfg->si_username);
+        o["provider_target"].set_string(cfg->si_target);
+
+        js.main.set_object(o);
+
+        cbu::HTTP::PostRequest *req = new cbu::HTTP::PostRequest(uri.append_path(std::format("edit/{}",cfg->get_raw_name())),js.to_string());
+        req->set_header("Authorization",std::format("Bearer {}",authkey));
+        auto handle = cbu::HTTP::post(req,[&code](bool s,cbu::HTTP::Response res) {
+            if (!s) {
+                cbu::log_error(false,"Connection failed");
+                code = -1;
+                return;
+            }
+            if (res.response_code != 200) {
+                cbu::log_error(false,std::format("Server responded with {} {}",res.response_code,res.body));
+                code = -1;
+                return;
+            }
+
+            cbu::log_success("Server reported success");
+            code = 0;
+            return;
+        });
+
+        cbu::HTTP::poll_sync(handle);
+    };
+
+    auto handle = cbu::HTTP::get(new cbu::HTTP::GetRequest(uri.append_path(std::format("version/{}",cfg->get_raw_name()))),[post_new,&code](bool s,cbu::HTTP::Response res) {
+        if (!s) {
+            cbu::log_error(false,"Connection failed");
+            code = -1;
+            return;
+        }
+
+        if (res.response_code == 404) {
+            post_new();
+            return;
+        }
+        if (res.response_code != 200) {
+            cbu::log_error(false,std::format("Server responded with {} {}",res.response_code,res.body));
+            code = -1;
+            return;
+        }
+
+        post_new();
+        return;
+    });
+
+    cbu::HTTP::poll_sync(handle);
+    return code;
+}
 
 U8 mcc::publisher::publish_all(mcc::config::ConfigObject *cfg,bool noconfirm) {
     U8 code = mcc::packager::export_all(cfg);
@@ -128,6 +210,7 @@ U8 mcc::publisher::publish_all(mcc::config::ConfigObject *cfg,bool noconfirm) {
             if (confirm) code = push_itchio_all(cfg,version);
         } else code = push_itchio_all(cfg,version);
     }
+    if (code) return code;
     if (unique.contains(&mcc::config::export_type_github)) {
         if (!noconfirm) {
             cbu::cli_input("Publish to github? (default false)");
@@ -135,8 +218,16 @@ U8 mcc::publisher::publish_all(mcc::config::ConfigObject *cfg,bool noconfirm) {
             if (confirm) code = publish_github(cfg,version,get_exps(cfg,&mcc::config::export_type_github));
         } else code = publish_github(cfg,version,get_exps(cfg,&mcc::config::export_type_github));
     }
-
     if (code) return code;
+    if (cfg->has_si()) {
+        if (!noconfirm) {
+            cbu::cli_input("Update SI? (default false)");
+            cbu::cli_get_valid_bool(&confirm,true);
+            if (confirm) code = update_si(cfg,version);
+        } else code = update_si(cfg,version);
+    }
+    if (code) return code;
+
 
     return 0;
 }
