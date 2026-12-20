@@ -17,4 +17,4 @@ void mcc::post_command_checks() {
 }
 
 si::Version siv = si::Version(VERSION_MAJOR,VERSION_MINOR,VERSION_PATCH);
-si::UpdateProtocol pr{"https://si.inthestars.xyz",443,APP_NAME,siv};
+si::UpdateProtocol pr{"https://si.inthestars.xyz",APP_NAME,siv};

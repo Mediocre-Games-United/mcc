@@ -142,15 +142,6 @@ namespace mcc::config {
     SiProvider get_si_provider_index(U8 index);
     SiType get_si_type_index(U8 index);
 
-    struct SiClass {
-        SiType type;
-        SiProvider provider;
-
-        bool operator!=(const SiClass &other) const {
-            return type != other.type or provider != other.provider;
-        }
-    };
-
     struct ConfigObject { // a template object that can be used to generate compile targets, should not have any functionality, only an object describing the project
         ~ConfigObject() { remove_name(); }
         bool is_temp = false;
@@ -185,7 +176,8 @@ namespace mcc::config {
             itchio_project = other.itchio_project;
 
             si_server_url = other.si_server_url;
-            si_types = other.si_types;
+            si_type = other.si_type;
+            si_provider = other.si_provider;
 
             stamp = other.stamp;
             modified = true;
@@ -217,7 +209,11 @@ namespace mcc::config {
         string install_pkg_readable;
 
         string si_server_url = "";
-        vector<SiClass> si_types{};
+        SiType si_type = NULL;
+        SiProvider si_provider = NULL;
+        inline bool has_si() const {
+            return !si_server_url.empty() and si_type and si_provider;
+        }
 
         bool is_registered = false;
         inline void set_name(string n) { name = n; }

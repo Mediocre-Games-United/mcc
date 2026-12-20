@@ -1,6 +1,7 @@
 #pragma once
 
 #include "base_string.hpp"
+#include "install_obj.hpp"
 
 namespace mcc::version {
     struct Version {
@@ -11,6 +12,10 @@ namespace mcc::version {
 
         string git_commit = "none";
         string build_date = "never";
+
+        inline operator si::Version() const {
+            return si::Version(major,minor,patch);
+        }
     };
 
     string get_version_string(Version &vr,string sep);

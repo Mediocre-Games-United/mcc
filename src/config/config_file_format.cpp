@@ -68,7 +68,24 @@ cbu::BinaryFileSection *ConfigFileFormatV2::get_sections() {
         },[](void *obj) -> U8 {
             return (U8) ((cf*) obj)->model;
         }),
+        new cbu::U8BinarySection([](void *u,auto value) {
+            cf *c = (cf*) u;
+            c->si_type = mcc::config::get_si_type_index(value);
+        },[](void *u) -> U8 {
+            cf *c = (cf*) u;
+            if (!c->si_type) return 0;
+            return U8(c->si_type->index);
+        }),
+        new cbu::U8BinarySection([](void *u,auto value) {
+            cf *c = (cf*) u;
+            c->si_provider = mcc::config::get_si_provider_index(value);
+        },[](void *u) -> U8 {
+            cf *c = (cf*) u;
+            if (!c->si_provider) return 0;
+            return U8(c->si_provider->index);
+        }),
         new cbu::PadUntilBinaryFileSection(1000),
+
         new cbu::StringBinarySection([](void *obj,auto value) { // name
             cf *c = (cf*) obj;
             c->set_name(value);
@@ -271,36 +288,6 @@ cbu::BinaryFileSection *ConfigFileFormatV2::get_sections() {
             cf *c = (cf*) obj;
             return c->si_server_url;
         }),
-        new cbu::RepeatingBinarySection([](void *u,size_t *size,size_t *len) -> void* { // si types
-            auto *obj = (cf*) u;
-            *len = obj->si_types.size();
-            *size = sizeof(mcc::config::SiClass);
-
-            if (*len == 0) return NULL;
-            return obj->si_types.data();
-        },[](void*) {},{
-            new cbu::DataBinarySection([](void *u,void *d) {
-                auto *obj = (cf*) u;
-                auto *si = (mcc::config::SiClass*) d;
-
-                obj->si_types.push_back(*si);
-            },[]() -> void* { return new mcc::config::SiClass(); },[](void *u) { delete (mcc::config::SiClass*) u; },{
-                new cbu::U8BinarySection([](void *u,auto value) {
-                    auto *obj = (mcc::config::SiClass*) u;
-                    obj->type = mcc::config::get_si_type_index(value);
-                },[](void *u) -> U8 {
-                    auto *obj = (mcc::config::SiClass*) u;
-                    return U8(obj->type->index);
-                }),
-                new cbu::U8BinarySection([](void *u,auto value) {
-                    auto *obj = (mcc::config::SiClass*) u;
-                    obj->provider = mcc::config::get_si_provider_index(value);
-                },[](void *u) -> U8 {
-                    auto *obj = (mcc::config::SiClass*) u;
-                    return U8(obj->provider->index);
-                }),
-            })
-        },false),
     });
 }
 

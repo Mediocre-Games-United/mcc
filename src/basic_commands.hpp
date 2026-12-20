@@ -1,7 +1,7 @@
 #pragma once
 
 #include "install_obj.hpp"
-#include "protocol.hpp"
+#include "si_protocol.hpp"
 
 extern si::Version siv;
 extern si::UpdateProtocol pr;
