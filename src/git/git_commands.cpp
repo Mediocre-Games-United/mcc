@@ -43,6 +43,7 @@ struct GitStatus {
 
     umap<string,GitStatus> submodules;
     string branch = "<detached>";
+    bool submodule_is_cloned = true;
     bool is_attached = false;
     bool is_remote = false;
     bool has_unsaved = false;
@@ -52,12 +53,14 @@ struct GitStatus {
 
     vector<string> modified_submodules;
     vector<string> modified;
+    vector<string> renamed;
     vector<string> deleted;
     vector<string> untracked;
 };
 static void status_get_all_dirs(GitStatus status,vector<fpath> &list) {
     list.push_back(status.dir);
     for (auto &[path,sub] : status.submodules) {
+        if (!sub.submodule_is_cloned) continue;
         status_get_all_dirs(sub,list);
     }
 }
@@ -65,15 +68,18 @@ static void print_change_info(GitStatus status) {
     if (!status.modified.empty() or !status.deleted.empty() or !status.untracked.empty() or !status.modified_submodules.empty()) cbu::cli_output("---");
     for (auto &s : status.modified) {
         cbu::cli_output(std::format("{}: {}",cbu::ansi_wrap_string("Modified",cbu::ansi_color_orange),s));
-    } if (!status.modified.empty() and (!status.deleted.empty() or !status.untracked.empty() or !status.modified_submodules.empty())) cbu::cli_output("-");
+    } if (!status.modified.empty() and (!status.deleted.empty() or !status.untracked.empty() or !status.modified_submodules.empty() or !status.renamed.empty())) cbu::cli_output("-");
     for (auto &s : status.deleted) {
         cbu::cli_output(std::format("{}: {}",cbu::ansi_wrap_string("Deleted",cbu::ansi_color_red),s));
-    } if (!status.deleted.empty() and (!status.untracked.empty() or !status.modified_submodules.empty())) cbu::cli_output("-");
+    } if (!status.deleted.empty() and (!status.untracked.empty() or !status.modified_submodules.empty() or !status.renamed.empty())) cbu::cli_output("-");
     for (auto &s : status.untracked) {
         cbu::cli_output(std::format("{}: {}",cbu::ansi_wrap_string("Untracked",cbu::ansi_color_lime),s));
-    } if (!status.untracked.empty() and (!status.modified_submodules.empty())) cbu::cli_output("-");
+    } if (!status.untracked.empty() and (!status.modified_submodules.empty() or !status.renamed.empty())) cbu::cli_output("-");
     for (auto &s : status.modified_submodules) {
         cbu::cli_output(std::format("{}: {}",cbu::ansi_wrap_string("Submodule",cbu::ansi_color_dark_cyan),s));
+    } if (!status.modified_submodules.empty() and (!status.renamed.empty())) cbu::cli_output("-");
+    for (auto &s : status.renamed) {
+        cbu::cli_output(std::format("{}: {}",cbu::ansi_wrap_string("Renamed",cbu::ansi_color_yellow),s));
     }
 }
 static U8 read_current_git_status(fpath dir,GitStatus &status) {
@@ -89,6 +95,7 @@ static U8 read_current_git_status(fpath dir,GitStatus &status) {
     status.modified_submodules.clear();
     status.modified.clear();
     status.untracked.clear();
+    status.renamed.clear();
     status.deleted.clear();
     status.is_remote = false;
     status.has_unsaved = false;
@@ -161,13 +168,24 @@ static U8 read_current_git_status(fpath dir,GitStatus &status) {
     }
     for (string s : output.split("\n")) {
         if (s.empty()) continue;
-        letter c = s[0];
-        cbu::log_verbose(std::format("Submodule entry {}",s));
+        letter pre = s[0];
+        cbu::log_verbose(std::format("Submodule entry {} pre {}",s,string(pre)));
         vector<string> split = s.substr(1).split(" ");
         string commit = split[0];
         string path = split[1];
 
         GitStatus substatus{};
+        if (pre == '-') {
+            cbu::cli_output(std::format("Updating submodule {}",path));
+            if (cbu::run_shell_nocapture(dir,std::format("git submodule update --init -- {}",path))) {
+                cbu::log_error(false,"Failed to update submodule");
+
+                status.valid = false;
+                return -1;
+            }
+            substatus.submodule_is_cloned = true;
+        }
+        cbu::cli_output(std::format("Entering submodule {}",path));
         if (read_current_git_status(dir / path,substatus)) {
             cbu::log_error(false,"Failed to read git status for submodule");
 
@@ -422,7 +440,7 @@ U8 mcc::git::sync() {
 
         status = get_general_status(dir,true);
         if (!status.valid) { code = 0; return; }
-        print_status_full(dir,false);
+        print_status_full(dir,true);
     });
     mcc::config::background();
 
@@ -438,12 +456,12 @@ U8 mcc::git::subsync(string sub) {
         GitStatus status = get_general_status(dir,true);
         if (!status.valid) { code = -1; return; }
 
-        code = sync_dir(status,mcc::state::current_project);
+        code = sync_dir(status,dir);
         if (code) return;
 
         status = get_general_status(dir,true);
         if (!status.valid) { code = 0; return; }
-        print_status_full(dir,false);
+        print_status_full(dir,true);
     });
     mcc::config::background();
 
@@ -466,7 +484,7 @@ static U8 undo_dir(fpath dir) {
         cbu::cli_get_valid_bool(&res,true);
         if (!res) return 1;
     }
-    U8 code = cbu::run_shell_nocapture(mcc::state::active_config->directory,"git reset HEAD~1");
+    U8 code = cbu::run_shell_nocapture(dir,"git reset HEAD~1");
     if (code) return code;
 
     print_status_full(dir,true);
