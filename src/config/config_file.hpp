@@ -1,5 +1,6 @@
 #pragma once
 #include "base_types.hpp"
+#include "install_obj.hpp"
 #include "logger.hpp"
 #include "base_string.hpp"
 #include "file.hpp"
@@ -127,13 +128,15 @@ namespace mcc::config {
     };
 
     struct SiProviderStruct : compiler::BaseTypeStruct {
-        SiProviderStruct(U8 index,const char *name);
+        SiProviderStruct(U8 index,const char *name,si::ProviderType type);
         const char *name;
+        si::ProviderType type;
     };
     using SiProvider = const SiProviderStruct*;
     struct SiTypeStruct : compiler::BaseTypeStruct {
-        SiTypeStruct(U8 index,const char *name);
+        SiTypeStruct(U8 index,const char *name,si::InstallType type);
         const char *name;
+        si::InstallType type;
     };
     using SiType = const SiTypeStruct*;
 
@@ -209,6 +212,8 @@ namespace mcc::config {
         string install_pkg_readable;
 
         string si_server_url = "";
+        string si_username = "";
+        string si_target = "";
         SiType si_type = NULL;
         SiProvider si_provider = NULL;
         inline bool has_si() const {

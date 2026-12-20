@@ -314,6 +314,20 @@ void mcc::config_commands::config_add_si_cmd() {
         }
     }
 
+    string username,target;
+    cbu::cli_input("Enter provider username");
+    if (!cbu::cli_get_valid_string(&username)) {
+        cbu::log_error(false,"Username cannot be empty");
+        return;
+    }
+    cbu::cli_input("Enter provider target");
+    if (!cbu::cli_get_valid_string(&target)) {
+        cbu::log_error(false,"Target cannot be empty");
+        return;
+    }
+
+    cfg->si_username = username;
+    cfg->si_target = target;
     cfg->si_type = tp;
     cfg->si_provider = pv;
 

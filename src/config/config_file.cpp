@@ -9,6 +9,7 @@
 #include "config_external_objects.hpp"
 #include "config_file_format.hpp"
 #include "file.hpp"
+#include "install_obj.hpp"
 #include "logger.hpp"
 #include "binary.hpp"
 #include "lsp_file.hpp"
@@ -50,8 +51,8 @@ ExportType mcc::config::get_export_type_index(U8 index) {
     return map->at(index);
 }
 
-const SiProviderStruct mcc::config::si_provider_github{0,"github"};
-const SiTypeStruct mcc::config::si_type_shell_script{0,"shellscript"};
+const SiProviderStruct mcc::config::si_provider_github{0,"github",si::ProviderType::GITHUB_RELEASES};
+const SiTypeStruct mcc::config::si_type_shell_script{0,"shellscript",si::InstallType::SHELL_SCRIPT};
 
 
 static umap<U8,SiProvider> *get_si_providers_map() {
@@ -59,7 +60,7 @@ static umap<U8,SiProvider> *get_si_providers_map() {
 
     return &map;
 }
-mcc::config::SiProviderStruct::SiProviderStruct(U8 index,const char *name) : compiler::BaseTypeStruct(index), name(name) {
+mcc::config::SiProviderStruct::SiProviderStruct(U8 index,const char *name,si::ProviderType type) : compiler::BaseTypeStruct(index), name(name), type(type) {
     auto map = get_si_providers_map();
     map->try_emplace(index,this);
 }
@@ -75,7 +76,7 @@ static umap<U8,SiType> *get_si_types_map() {
 
     return &map;
 }
-mcc::config::SiTypeStruct::SiTypeStruct(U8 index,const char *name) : compiler::BaseTypeStruct(index), name(name) {
+mcc::config::SiTypeStruct::SiTypeStruct(U8 index,const char *name,si::InstallType type) : compiler::BaseTypeStruct(index), name(name), type(type) {
     auto map = get_si_types_map();
     map->try_emplace(index,this);
 }

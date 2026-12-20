@@ -288,6 +288,20 @@ cbu::BinaryFileSection *ConfigFileFormatV2::get_sections() {
             cf *c = (cf*) obj;
             return c->si_server_url;
         }),
+        new cbu::StringBinarySection([](void *obj,auto value) { // si username
+            cf *c = (cf*) obj;
+            c->si_username = value;
+        },[](void *obj) -> string {
+            cf *c = (cf*) obj;
+            return c->si_username;
+        }),
+        new cbu::StringBinarySection([](void *obj,auto value) { // si target
+            cf *c = (cf*) obj;
+            c->si_target = value;
+        },[](void *obj) -> string {
+            cf *c = (cf*) obj;
+            return c->si_target;
+        }),
     });
 }
 
