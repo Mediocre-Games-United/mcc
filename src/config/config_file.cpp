@@ -50,6 +50,42 @@ ExportType mcc::config::get_export_type_index(U8 index) {
     return map->at(index);
 }
 
+const SiProviderStruct mcc::config::si_provider_github{0,"github"};
+const SiTypeStruct mcc::config::si_type_shell_script{0,"shellscript"};
+
+
+static umap<U8,SiProvider> *get_si_providers_map() {
+    static umap<U8,SiProvider> map;
+
+    return &map;
+}
+mcc::config::SiProviderStruct::SiProviderStruct(U8 index,const char *name) : compiler::BaseTypeStruct(index), name(name) {
+    auto map = get_si_providers_map();
+    map->try_emplace(index,this);
+}
+SiProvider mcc::config::get_si_provider_index(U8 index) {
+    auto map = get_si_providers_map();
+    if (!map->contains(index)) cbu::log_error(true,std::format("SI provider index {} is invalid!",index));
+
+    return map->at(index);
+}
+
+static umap<U8,SiType> *get_si_types_map() {
+    static umap<U8,SiType> map;
+
+    return &map;
+}
+mcc::config::SiTypeStruct::SiTypeStruct(U8 index,const char *name) : compiler::BaseTypeStruct(index), name(name) {
+    auto map = get_si_types_map();
+    map->try_emplace(index,this);
+}
+SiType mcc::config::get_si_type_index(U8 index) {
+    auto map = get_si_types_map();
+    if (!map->contains(index)) cbu::log_error(true,std::format("SI type index {} is invalid!",index));
+
+    return map->at(index);
+}
+
 static umap<cbu::StringName,std::unordered_set<size_t>> duplicate_config_ids{};
 static size_t find_available_config_id(cbu::StringName name) {
     if (!duplicate_config_ids.contains(name)) {
@@ -574,7 +610,7 @@ U8 mcc::config::cmd() {
         bool has_new_project_prepath = false;
         fpath new_project_prepath;
         if (cmd == "h") {
-            cbu::cli_output("[l] list configs\n[i] get info about a specific config\n[n] new config\n[e] edit existing\n[a] link existing config\n[q] quit config utility\n[s] set config as the active one for other commands\n[x] add external library to config\n[p] add parent directory such as for a subproject dependent on a parent config.h file\n[t] add export target to config\n[v] set config version");
+            cbu::cli_output("[l] list configs\n[i] get info about a specific config\n[n] new config\n[e] edit existing\n[a] link existing config\n[q] quit config utility\n[s] set config as the active one for other commands\n[x] add external library to config\n[p] add parent directory such as for a subproject dependent on a parent config.h file\n[t] add export target to config\n[v] set config version\n[si] add Simple Installer types");
             continue;
         } if (cmd == "q") {
             cbu::cli_output("Exiting config utility...");
@@ -595,8 +631,12 @@ U8 mcc::config::cmd() {
             mcc::config_commands::config_parent_dir_cmd();
 
             continue;
-        }  if (cmd == "t") {
+        } if (cmd == "t") {
             mcc::config_commands::config_add_export_cmd();
+
+            continue;
+        } if (cmd == "si") {
+            mcc::config_commands::config_add_si_cmd();
 
             continue;
         } if (cmd == "x") {

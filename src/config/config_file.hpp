@@ -121,8 +121,33 @@ namespace mcc::config {
         compiler::Platform platform;
         compiler::BuildType buildtype;
 
-        bool operator!=(const ExportClass &other) {
+        bool operator!=(const ExportClass &other) const {
             return type != other.type or platform != other.platform or buildtype != other.buildtype;
+        }
+    };
+
+    struct SiProviderStruct : compiler::BaseTypeStruct {
+        SiProviderStruct(U8 index,const char *name);
+        const char *name;
+    };
+    using SiProvider = const SiProviderStruct*;
+    struct SiTypeStruct : compiler::BaseTypeStruct {
+        SiTypeStruct(U8 index,const char *name);
+        const char *name;
+    };
+    using SiType = const SiTypeStruct*;
+
+    extern const SiProviderStruct si_provider_github;
+    extern const SiTypeStruct si_type_shell_script;
+    SiProvider get_si_provider_index(U8 index);
+    SiType get_si_type_index(U8 index);
+
+    struct SiClass {
+        SiType type;
+        SiProvider provider;
+
+        bool operator!=(const SiClass &other) const {
+            return type != other.type or provider != other.provider;
         }
     };
 
@@ -159,6 +184,9 @@ namespace mcc::config {
             itchio_username = other.itchio_username;
             itchio_project = other.itchio_project;
 
+            si_server_url = other.si_server_url;
+            si_types = other.si_types;
+
             stamp = other.stamp;
             modified = true;
         }
@@ -187,6 +215,9 @@ namespace mcc::config {
 
         string install_pkg_name;
         string install_pkg_readable;
+
+        string si_server_url = "";
+        vector<SiClass> si_types{};
 
         bool is_registered = false;
         inline void set_name(string n) { name = n; }

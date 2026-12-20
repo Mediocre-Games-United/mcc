@@ -8,6 +8,7 @@
 #include "logger.hpp"
 #include "shell.hpp"
 #include <format>
+#include "http.hpp"
 
 using namespace mcc::config;
 
@@ -173,5 +174,74 @@ void mcc::config_commands::config_add_export_cmd() {
     update_config(cfg);
 }
 
+static U8 ensure_si_provider(ConfigObject *cfg) {
+    while (true) {
+        U8 code = -1;
+        auto handle = cbu::HTTP::get(new cbu::HTTP::GetRequest(cbu::HTTP::URI(cfg->si_server_url).append_path("ping")),[&code](bool s,cbu::HTTP::Response res) {
+            if (!s) {
+                cbu::log_error(false,"Connection failed");
+                code = -1;
+                return;
+            }
+
+
+        });
+        cbu::HTTP::poll_sync(handle);
+
+        if (code) {
+            bool res;
+            cbu::cli_input("Try again? (default false)");
+            cbu::cli_get_valid_bool(&res,true,false);
+            if (res) continue;
+        }
+        return code;
+    }
+
+    return -1;
+}
+
+void mcc::config_commands::config_add_si_cmd() {
+    string name;
+    fpath parentpath;
+
+    cbu::cli_input("Enter config name");
+    if (!cbu::cli_get_valid_string(&name)) {
+        cbu::log_error(false,"Name cannot be empty");
+        return;
+    }
+    auto cfg = find_config_by_name(name);
+    if (!cfg) {
+        cbu::log_warn("Config does not exist or is not linked!");
+        return;
+    }
+
+    if (ensure_si_provider(cfg)) return;
+
+    int opt;
+    cbu::cli_input("Enter SI type\nShell script (0 default)");
+    if (!cbu::cli_get_valid_int(&opt,0,0,true,0)) {
+        cbu::log_error(false,"Invalid value");
+        return;
+    }
+    SiClass cl;
+    switch (opt) {
+        case 0: {
+            cl.type = &si_type_shell_script;
+            break;
+        }
+    }
+
+    cbu::cli_input("Enter SI provider\nGithub (0 default)");
+    if (!cbu::cli_get_valid_int(&opt,0,0,true,0)) {
+        cbu::log_error(false,"Invalid value");
+        return;
+    }
+    switch (opt) {
+        case 0: {
+            cl.provider = &si_provider_github;
+            break;
+        }
+    }
+}
 
 
