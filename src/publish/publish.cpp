@@ -122,6 +122,7 @@ static U8 update_si(mcc::config::ConfigObject *cfg,mcc::version::Version ver) {
         cbu::log_error(false,"Failed to read si-key");
         return -1;
     }
+    authkey.trim();
 
     cbu::HTTP::URI uri = cbu::HTTP::URI(cfg->si_server_url).append_path("v1");
 

@@ -207,6 +207,7 @@ static U8 ensure_si_provider(ConfigObject *cfg) {
                 return;
             }
             cbu::HTTP::GetRequest *req = new cbu::HTTP::GetRequest(uri.append_path("perms"));
+            authkey.trim();
             req->set_header("Authorization",std::format("Bearer {}",authkey));
             auto handle = cbu::HTTP::get(req,[&code,&opt,cfg](bool s,cbu::HTTP::Response res) {
                 if (!s) {
@@ -223,7 +224,7 @@ static U8 ensure_si_provider(ConfigObject *cfg) {
 
                 string perms = res.body;
                 cbu::log_info(std::format("Server responed with perms '{}'",perms));
-                if (!perms.find('W',NULL)) {
+                if (!perms.find('w',NULL)) {
                     code = 1;
                     cbu::log_error(false,"No write permissions!");
                     return;
